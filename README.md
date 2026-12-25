@@ -24,6 +24,8 @@ Each run of the tests on GitHub also builds `SIRFA.exe`, which does not need Pyt
 3. Register, verify or read a tag, or use the manual control.
 4. Press **Export image** (PNG, SVG or PDF) or **Export CSV**.
 
+**Export all tags** copies the memory of the reader to a new folder of the PC: one CSV file and one PNG image for each tag, with the slot number in the name. **Open CSV** shows them again, without the reader. The files are not encrypted.
+
 **STOP** ends any measurement. The program also sends it when you disconnect or close the window during a measurement.
 
 ## What the graph shows
@@ -55,6 +57,7 @@ python -m sirfa_software --simulator path\to\sirfa-sim.exe serve
 | `transport.py` | Serial port and simulator program |
 | `client.py`, `session.py` | Conversation with the reader, without blocking |
 | `trace.py` | One response and its CSV file |
+| `export.py` | Export of all the tags |
 | `plot.py` | Graph, for the window and the exported images |
 | `window.py` | Main window |
 | `demo.py` | Demo reader |

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.0] - 2026-12-25
+
+### Added
+- Export of all the tags in the memory of the reader to a folder of the PC, with one CSV file and one PNG image for each tag.
+
 ## [0.1.0] - 2026-12-25
 
 ### Added

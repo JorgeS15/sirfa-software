@@ -158,6 +158,14 @@ def test_register_verify_and_read_back():
     assert session.done.result == "fail"
 
 
+def test_refused_profile_reaches_the_caller():
+    bench = Bench()
+    info, reasons = protocol.ProfileInfo(7, 1, 4 * 10**9, 10**7, "this", "Gone"), []
+    bench.session.fetch_profile(info, lambda trace: None, reasons.append)
+    bench.run(0.1)
+    assert len(reasons) == 1 and "error" not in bench.changes
+
+
 def test_stop_keeps_the_points_measured():
     bench = Bench()
     bench.rf_on()

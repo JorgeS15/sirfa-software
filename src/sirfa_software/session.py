@@ -104,14 +104,25 @@ class Session:
 
         self.client.send("PROFILES", on_list=listed)
 
-    def fetch_profile(self, info: ProfileInfo, use: Callable[[Trace], None]) -> None:
+    def fetch_profile(self, info: ProfileInfo, use: Callable[[Trace], None],
+                      on_refused: Callable[[str], None] | None = None) -> None:
+        command = f"PROFILE {info.slot}"
+
+        def answered(answer: Response) -> None:
+            if answer.ok:
+                return
+            if on_refused is None:
+                self._refused(command, answer)
+            else:
+                on_refused(ERRORS.get(answer.error, answer.error))
+
         def received(rows: list) -> None:
             data = [row for row in rows if isinstance(row, DataEvent)]
             reader = self.reader if info.origin == "this" else "other"
             use(Trace.from_profile(info, data, reader=reader, firmware=self.firmware,
                                    simulated=self.simulated))
 
-        self.client.send(f"PROFILE {info.slot}", on_list=received)
+        self.client.send(command, answered, received)
 
     def _event(self, event: Event) -> None:
         if isinstance(event, RfEvent):

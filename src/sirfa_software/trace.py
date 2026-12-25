@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -22,6 +23,11 @@ QUANTITIES = {
 COLUMNS = ("freq_hz", *QUANTITIES, "flags")
 _INTEGERS = ("total", "start_hz", "step_hz")
 _TEXTS = ("name", "task", "output", "result", "reader", "firmware", "taken_at")
+
+
+def safe_name(name: str) -> str:
+    """Name that Windows accepts for a file."""
+    return re.sub(r'[<>:"/\\|?*]', "_", name).rstrip(". ") or "trace"
 
 
 class TraceFileError(ValueError):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from pathlib import Path
 
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg, NavigationToolbar2QT
@@ -19,8 +20,9 @@ from . import __version__
 from .demo import DemoReader
 from .plot import COLORS, IMAGE_FORMATS, draw, save_image
 from .protocol import MAX_COMMAND, OUTPUT_LIMITS, OUTPUTS, ProfileInfo, check_name, check_sweep
+from .export import TagExport
 from .session import Session
-from .trace import QUANTITIES, Trace, TraceFileError
+from .trace import QUANTITIES, Trace, TraceFileError, safe_name
 from .transport import (ProcessTransport, SerialTransport, Transport, TransportError, list_ports)
 
 POLL_MS = 20
@@ -78,6 +80,7 @@ class MainWindow(QMainWindow):
         self.session: Session | None = None
         self._live: QListWidgetItem | None = None  # trace of the running measurement
         self._profile_items: dict[int, QListWidgetItem] = {}
+        self._export: TagExport | None = None  # running export of all the tags
         self._dirty = True
 
         self.setWindowTitle(f"SIRFA reader {__version__}")
@@ -139,6 +142,7 @@ class MainWindow(QMainWindow):
         self.verify_button = _button("Verify tag", self.verify)
         self.show_button = _button("Show", self.show_profile)
         self.delete_button = _button("Delete", self.delete_profile)
+        self.export_all_button = _button("Export all tags...", self.export_all)
 
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -149,6 +153,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.profiles, 1)
         layout.addWidget(self.verify_button)
         layout.addLayout(_row(self.show_button, self.delete_button))
+        layout.addWidget(self.export_all_button)
         return page
 
     def _build_manual(self) -> QWidget:
@@ -241,7 +246,7 @@ class MainWindow(QMainWindow):
     def _update_controls(self) -> None:
         session = self.session
         ready = session is not None and session.ready
-        idle = ready and session.task == "none"
+        idle = ready and session.task == "none" and self._export is None
         measure = idle and session.rf == "ready"
         self.port.setEnabled(session is None)
         self.refresh_button.setEnabled(session is None)
@@ -255,6 +260,7 @@ class MainWindow(QMainWindow):
         self.verify_button.setEnabled(measure and chosen)
         self.show_button.setEnabled(idle and chosen)
         self.delete_button.setEnabled(idle and chosen)
+        self.export_all_button.setEnabled(idle and self.profiles.count() > 0)
         self.load_button.setEnabled(idle)
         self.apply_button.setEnabled(idle and self.settings.rowCount() > 0)
         self.image_button.setEnabled(bool(self.visible_traces()))
@@ -325,6 +331,7 @@ class MainWindow(QMainWindow):
             return
         session.client.close(stop=stop and session.ready)
         self._live = None
+        self._cancel_export()
         self._profile_items.clear()
         self.profiles.clear()
         self.settings.setRowCount(0)
@@ -391,7 +398,9 @@ class MainWindow(QMainWindow):
         self._guard(lambda: self.session.command(command))
 
     def stop(self) -> None:
+        self._cancel_export()
         self._guard(lambda: self.session.stop())
+        self._update_controls()
 
     def register(self) -> None:
         if not self.register_button.isEnabled():
@@ -474,6 +483,40 @@ class MainWindow(QMainWindow):
         if answer == QMessageBox.StandardButton.Yes and self.session is not None:
             self._guard(lambda: self.session.command(
                 f"DELETE {info.slot}", lambda _: self.session.refresh_profiles()))
+
+    def export_all(self) -> None:
+        """Every profile of the reader, in a new folder."""
+        parent = QFileDialog.getExistingDirectory(self, "Folder for the exported tags")
+        if not parent or self.session is None:
+            return
+        folder = Path(parent) / f"SIRFA tags {datetime.now():%Y-%m-%d %H%M%S}"
+        try:
+            folder.mkdir()
+        except OSError as error:
+            self.show_error(f"Could not create the folder: {error}")
+            return
+        self._export = TagExport(self.session, folder, self._export_progress)
+        self._guard(self._export.start)
+        self._update_controls()
+
+    def _export_progress(self) -> None:
+        export = self._export
+        if not export.finished:
+            self._show_result(f"Exporting tag {export.done + 1} of {export.total}...")
+            return
+        self._export = None
+        self._show_result(f"{export.saved} of {export.total} tags exported to {export.folder}")
+        self._update_controls()
+        if export.errors:
+            text = "These tags were not exported:\n" + "\n".join(export.errors)
+            QTimer.singleShot(0, lambda: self.show_error(text))
+
+    def _cancel_export(self) -> None:
+        if self._export is not None:
+            self._export.cancelled = True
+            self._show_result(f"Export stopped: {self._export.saved} of {self._export.total} "
+                              f"tags are in {self._export.folder}")
+            self._export = None
 
     def load_settings(self) -> None:
         self._guard(lambda: self.session.command("GET", lambda a: self._fill_settings(a.fields)))
@@ -588,8 +631,7 @@ class MainWindow(QMainWindow):
     # Files
 
     def _ask_path(self, title: str, name: str, filters: str) -> str:
-        safe = re.sub(r'[<>:"/\\|?*]', "_", name).rstrip(". ") or "trace"
-        path, chosen = QFileDialog.getSaveFileName(self, title, safe, filters)
+        path, chosen = QFileDialog.getSaveFileName(self, title, safe_name(name), filters)
         if path and not Path(path).suffix:
             path += re.search(r"\*(\.\w+)", chosen).group(1)
         return path

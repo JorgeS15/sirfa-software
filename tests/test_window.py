@@ -108,6 +108,44 @@ def test_settings_and_delete(window):
     wait(window, lambda: window.profiles.count() == 0)
 
 
+def test_export_all(window, monkeypatch, tmp_path):
+    connect(window)
+    for count, name in enumerate(("Same name", "Same name", "a/b"), 1):
+        window.tag_name.setText(name)
+        window.register_button.click()
+        finish(window)
+        wait(window, lambda count=count: window.profiles.count() == count)
+    shown = window.traces.count()
+    del window.session.client._transport._profiles[1]  # deleted on the screen meanwhile
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: str(tmp_path))
+    window.export_all_button.click()
+    assert not window.register_button.isEnabled()
+    wait(window, lambda: window.errors)
+
+    folder = next(tmp_path.iterdir())
+    assert sorted(path.name for path in folder.iterdir()) == [
+        "000 Same name.csv", "000 Same name.png", "002 a_b.csv", "002 a_b.png"]
+    trace = Trace.load_csv(folder / "002 a_b.csv")
+    assert (trace.name, trace.usable, trace.simulated) == ("a/b", 401, True)
+    assert "1: Same name" in window.errors[0] and window.traces.count() == shown
+    assert window.result.text().startswith("2 of 3 tags")
+    assert window.register_button.isEnabled()
+
+
+def test_stop_ends_the_export(window, monkeypatch, tmp_path):
+    connect(window)
+    window.tag_name.setText("Tag")
+    window.register_button.click()
+    finish(window)
+    wait(window, lambda: window.profiles.count() == 1)
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *args: str(tmp_path))
+    window.export_all_button.click()
+    window.stop_button.click()
+    assert window.result.text().startswith("Export stopped")
+    wait(window, lambda: window.session.client._waiting is None)
+    assert window.register_button.isEnabled() and window.errors == []
+
+
 def test_wrong_values_are_refused_before_the_reader(window):
     connect(window)
     window.register_button.click()  # no name
