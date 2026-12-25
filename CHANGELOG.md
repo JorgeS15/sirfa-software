@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.8.0] - 2026-12-25
+
+### Added
+- Page Log: commands written by hand and **Save log**, for the first tests of a board. The lines have the time.
+- The list of ports is refreshed when it opens, and the port of the reader is chosen when its USB numbers are known (still to be defined by the firmware).
+- A failure of the program shows its details in a message.
+- User guide and description of the code, in `docs/`.
+- Test of the serial port, with a pseudo terminal in place of the cable.
+
+### Changed
+- The code is split into `reader/` (conversation), `data/` (traces, files and graph) and `ui/` (one file for each page).
+
+### Fixed
+- A line or an answer left over from an earlier connection no longer stops the program from connecting.
+
 ## [0.7.1] - 2026-12-25
 
 ### Changed

@@ -5,9 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
+from ..reader.protocol import ProfileInfo
+from ..reader.session import Session
 from .plot import COLORS, save_image
-from .protocol import ProfileInfo
-from .session import Session
 from .trace import Trace, safe_name
 
 

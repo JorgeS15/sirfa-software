@@ -16,6 +16,7 @@ from .protocol import OUTPUT_LIMITS, check_name, check_sweep, format_level
 POINT_TIME_S = 0.0035  # about the lock time of the synthesizer
 POWER_UP_S = 0.3
 MIN_USABLE = 0.9
+SWITCHES = ("tx_agc", "rx_agc", "language", "privacy")  # settings that are 0 or 1
 READER_ID = "0" * 24
 SLOTS = 1000  # more than anyone will register here
 OPEN_TX_DBM = 23.0  # without attenuation
@@ -204,6 +205,8 @@ class DemoReader:
 
     def _command(self, line: str) -> None:
         self._advance()
+        if not line:
+            return
         name, _, rest = line.partition(" ")
         handler = getattr(self, f"_do_{name.lower()}", None)
         if handler is None:
@@ -313,7 +316,7 @@ class DemoReader:
         if new.keys() != self._settings.keys() or check_sweep("TX", start, stop, step) \
                 or not 0 <= float(new["verify_threshold"]) <= 1 \
                 or not 0 <= float(new["identify_margin"]) <= 1 \
-                or any(new[key] not in ("0", "1") for key in ("tx_agc", "rx_agc", "language", "privacy")) \
+                or any(new[key] not in ("0", "1") for key in SWITCHES) \
                 or not -20 <= float(new["tx_target_dbm"]) <= 13 \
                 or not -55 <= float(new["rx_target_dbm"]) <= -5 \
                 or not 6.5 <= float(new["tx_att_db"]) <= 31.5 \

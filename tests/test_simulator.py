@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from sirfa_software.session import Session
-from sirfa_software.transport import ProcessTransport
+from sirfa_software.reader.session import Session
+from sirfa_software.reader.transport import ProcessTransport
 
 pytestmark = pytest.mark.skipif("SIRFA_SIM" not in os.environ, reason="SIRFA_SIM is not set")
 

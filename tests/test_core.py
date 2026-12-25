@@ -4,12 +4,13 @@ from pathlib import Path
 
 import pytest
 
-from sirfa_software import __version__, protocol
-from sirfa_software.client import ANSWER_TIMEOUT_S, Client
-from sirfa_software.demo import DemoReader
-from sirfa_software.session import Session
-from sirfa_software.trace import Trace, TraceFileError
-from sirfa_software.transport import TransportError
+from sirfa_software import __version__
+from sirfa_software.data.trace import Trace, TraceFileError
+from sirfa_software.reader import protocol
+from sirfa_software.reader.client import ANSWER_TIMEOUT_S, Client
+from sirfa_software.reader.demo import DemoReader
+from sirfa_software.reader.session import Session
+from sirfa_software.reader.transport import TransportError
 
 
 class Clock:
@@ -163,6 +164,35 @@ def test_silence_is_an_error():
     clock.now = ANSWER_TIMEOUT_S + 0.1
     with pytest.raises(TransportError):
         client.poll()
+
+
+def test_old_answers_are_ignored_when_connecting():
+    wire, changes = Wire(), []
+    session = Session(wire, changes.append)
+    assert wire.sent == b"\nHELLO\n"
+    # The end of a point, and the answers to what another program had sent.
+    wire.incoming = b"00 -45.00 1 1\nERR unknown\nOK\nOK protocol=1 firmware=0.7.1\n"
+    session.client.poll()
+    assert session.ready and session.firmware == "0.7.1" and changes == ["hello"]
+    assert wire.sent == b"\nHELLO\nSTATUS\n"
+
+
+def test_commands_written_by_hand():
+    bench = Bench()
+    session = bench.session
+    bench.rf_on()
+    session.raw("REGISTER By hand")
+    bench.run(5)
+    assert [info.name for info in session.profiles] == ["By hand"]
+    for command in ("PROFILE 0", "PROFILES", "NONSENSE", "DELETE 0"):
+        session.raw(command)
+    bench.run(0.2)
+    assert session.profiles == [] and "error" not in bench.changes
+    session.raw("TONE TX 6000000000")
+    bench.run(0.2)
+    session.raw("STOP")
+    bench.run(0.2)
+    assert session.task == "none" and session.done.result == "stopped"
 
 
 def test_wrong_protocol_version_is_refused():

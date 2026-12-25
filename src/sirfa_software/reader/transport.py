@@ -6,7 +6,13 @@ from __future__ import annotations
 import queue
 import subprocess
 import threading
+from dataclasses import dataclass
 from typing import Protocol
+
+
+# USB vendor and product numbers of the reader, as (vid, pid). Empty until
+# sirfa-firmware defines them: the user then chooses the port in the list.
+READER_USB_IDS: frozenset[tuple[int, int]] = frozenset()
 
 
 class TransportError(OSError):
@@ -20,6 +26,9 @@ class Transport(Protocol):
 
 
 class SerialTransport:
+    """The USB serial port of the board. pyserial keeps DTR on while the port is
+    open, which tells the reader that the program is there."""
+
     def __init__(self, port: str) -> None:
         import serial
 
@@ -88,8 +97,16 @@ class ProcessTransport:
         self._process.wait()
 
 
-def list_ports() -> list[tuple[str, str]]:
-    """Serial ports of this computer: name and description."""
+@dataclass(frozen=True)
+class Port:
+    name: str
+    description: str
+    is_reader: bool
+
+
+def list_ports() -> list[Port]:
+    """Serial ports of this computer."""
     from serial.tools import list_ports as ports
 
-    return sorted((port.device, port.description) for port in ports.comports())
+    return [Port(port.device, port.description, (port.vid, port.pid) in READER_USB_IDS)
+            for port in sorted(ports.comports())]

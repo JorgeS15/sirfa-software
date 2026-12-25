@@ -8,7 +8,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .protocol import FLAG_VALID, DataEvent, PointEvent, ProfileInfo, StartEvent, point_usable
+from ..reader.protocol import (FLAG_VALID, DataEvent, PointEvent, ProfileInfo, StartEvent,
+                               point_usable)
 
 NAN = math.nan
 

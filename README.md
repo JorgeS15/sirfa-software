@@ -21,20 +21,10 @@ Each run of the tests on GitHub also builds `SIRFA.exe`, which does not need Pyt
 
 1. Choose the serial port of the reader and press **Connect**. Without a board, choose **Demo reader**.
 2. Press **RF on** and wait for "RF ready".
-3. Register, identify, verify or read a tag, or use the manual control. **Identify tag** finds the tag among all the profiles of the reader. **Verify** compares it with the profile chosen in the list.
-4. Press **Export image** (PNG, SVG or PDF) or **Export CSV**.
+3. Register, identify, verify or read a tag, or use the manual control.
+4. Export the image or the CSV file.
 
-**Export all tags** copies the memory of the reader to a new folder of the PC: one CSV file and one PNG image for each tag, with the slot number in the name. **Open CSV** shows them again, without the reader. The files are not encrypted.
-
-**STOP** ends any measurement. The program also sends it when you disconnect or close the window during a measurement.
-
-## What the graph shows
-
-X is the frequency and Y is the magnitude. The tag response is the received level minus the level at the TX antenna, in dB. It includes the gain of the receiver and the antennas and is not calibrated, so only the shape and the differences between traces have a meaning.
-
-Points without a usable reading are gaps in the line. The CSV file keeps all the points received, with the flags of the firmware.
-
-The demo reader invents its responses. Its images say "SIMULATED DATA" and its CSV files have `simulated=1`.
+The [user guide](docs/user-guide.md) explains every page, what the graph shows, the files, and what to check when a board does not connect.
 
 ## Develop
 
@@ -43,21 +33,8 @@ pip install -e .[dev]
 python -m pytest
 ```
 
-To use the simulated reader of sirfa-firmware instead of a board:
+The [description of the code](docs/architecture.md) says what each folder does, how a command travels to the reader and back, and where to add a command, a setting or a page.
 
-```
-python -m sirfa_software --simulator path\to\sirfa-sim.exe serve
-```
+## State
 
-`tests/test_simulator.py` holds the same conversation with `sirfa-sim`. It runs only if the environment variable `SIRFA_SIM` has the path of that program.
-
-| File in `src/sirfa_software` | Content |
-|---|---|
-| `protocol.py` | Lines of the serial protocol |
-| `transport.py` | Serial port and simulator program |
-| `client.py`, `session.py` | Conversation with the reader, without blocking |
-| `trace.py` | One response and its CSV file |
-| `export.py` | Export of all the tags |
-| `plot.py` | Graph, for the window and the exported images |
-| `window.py` | Main window |
-| `demo.py` | Demo reader |
+The program was tested with the demo reader, with the simulated reader of sirfa-firmware 0.7.1 and through a pseudo serial port. It has not been tested with a real board yet.

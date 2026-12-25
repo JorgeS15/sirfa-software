@@ -5,12 +5,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 
+from ..data.trace import Trace
 from .client import Client
 from .protocol import (PROTOCOL_VERSION, DamagedProfile, DataEvent, DoneEvent, Event, PointEvent,
                        ProfileInfo, Response, RfEvent, StartEvent, Timing)
-from .trace import Trace
 from .transport import Transport
-
 
 ERRORS = {
     "arg": "a value is missing or out of range",
@@ -47,7 +46,7 @@ class Session:
         self._listed = False
         self.error = ""
         self._next_name = ""
-        self.client.send("HELLO", self._hello)
+        self.client.hello(self._hello)
 
     def _fail(self, text: str) -> None:
         self.error = text
@@ -94,7 +93,23 @@ class Session:
         self._next_name = ""
         self.command("STOP", lambda _: self.refresh_profiles())
 
-    def measure(self, text: str, name: str) -> None:
+    def raw(self, text: str) -> None:
+        """Command written by hand. The answer, also a refusal, is only in the log."""
+        word = text.split()[0]
+        if text == "STOP":
+            self.stop()
+        elif word == "PROFILES":
+            self.refresh_profiles()
+        elif word == "PROFILE":
+            self.client.send(text, on_list=lambda rows: None)
+        elif word == "DELETE":
+            self.client.send(text, lambda answer: self.refresh_profiles())
+        elif word == "STATUS":
+            self.client.send(text, self._status)
+        else:
+            self.client.send(text)
+
+    def measure(self, text: str, name: str = "") -> None:
         """Starts a measurement whose trace gets this name."""
         def answered(answer: Response) -> None:
             if not answer.ok:

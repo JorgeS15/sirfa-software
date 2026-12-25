@@ -23,6 +23,7 @@ class _Pending:
     command: str
     on_answer: Callable[[Response], None] | None
     on_list: Callable[[list], None] | None
+    accept: Callable[[Response], bool] | None = None
     deadline: float = 0.0
     rows: list = field(default_factory=list)
 
@@ -40,6 +41,15 @@ class Client:
         self._waiting: _Pending | None = None   # sent, no answer yet
         self._list: _Pending | None = None      # answered, rows still arriving
         self.closed = False
+
+    def hello(self, on_answer: Callable[[Response], None]) -> None:
+        """First command of a connection. The empty line ends one that another
+        program may have left half written, and the answers that belong to the past
+        are ignored: only the one of HELLO has the protocol number."""
+        self._transport.write(b"\n")
+        self._queue.append(_Pending("HELLO", on_answer, None,
+                                    accept=lambda answer: "protocol" in answer.fields))
+        self._send_next()
 
     def send(self, command: str, on_answer: Callable[[Response], None] | None = None,
              on_list: Callable[[list], None] | None = None) -> None:
@@ -123,6 +133,8 @@ class Client:
     def _answer(self, response: Response) -> None:
         if self._waiting is None:
             return  # answer to a command sent before this connection
+        if self._waiting.accept is not None and not self._waiting.accept(response):
+            return
         pending, self._waiting = self._waiting, None
         if response.ok and pending.on_list is not None:
             pending.deadline = self._clock() + LIST_TIMEOUT_S
