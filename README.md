@@ -21,7 +21,7 @@ Each run of the tests on GitHub also builds `SIRFA.exe`, which does not need Pyt
 
 1. Choose the serial port of the reader and press **Connect**. Without a board, choose **Demo reader**.
 2. Press **RF on** and wait for "RF ready".
-3. Register, verify or read a tag, or use the manual control.
+3. Register, identify, verify or read a tag, or use the manual control. **Identify tag** finds the tag among all the profiles of the reader. **Verify** compares it with the profile chosen in the list.
 4. Press **Export image** (PNG, SVG or PDF) or **Export CSV**.
 
 **Export all tags** copies the memory of the reader to a new folder of the PC: one CSV file and one PNG image for each tag, with the slot number in the name. **Open CSV** shows them again, without the reader. The files are not encrypted.

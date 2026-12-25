@@ -183,6 +183,26 @@ def test_level_control_and_language(window):
     assert levels[0] - levels[-1] > 5 and window.errors == []
 
 
+def test_identify_shows_the_tag_found(window):
+    connect(window)
+    reader = window.session.client._transport
+    for tag in (1, 2):
+        reader.tag = tag
+        window.tag_name.setText(f"Tag {tag}")
+        window.register_button.click()
+        finish(window)
+        wait(window, lambda tag=tag: window.profiles.count() == tag)
+    window.identify_button.click()
+    finish(window)
+    assert window.result.text().startswith("PASS: Tag 2  (NCC")
+    wait(window, lambda: window.visible_traces()[-1][0].name == "Tag 2 (profile)")
+    reader.tag = 9
+    window.identify_button.click()
+    finish(window)
+    assert window.result.text().startswith("FAIL: the closest is Tag ")
+    assert window.errors == []
+
+
 def test_wrong_values_are_refused_before_the_reader(window):
     connect(window)
     window.register_button.click()  # no name

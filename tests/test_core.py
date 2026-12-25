@@ -208,6 +208,40 @@ def test_refused_profile_reaches_the_caller():
     assert len(reasons) == 1 and "error" not in bench.changes
 
 
+def test_identify_finds_the_tag_among_all():
+    bench = Bench()
+    bench.rf_on()
+    bench.session.command("SET register_sweeps 1")
+    for tag in (1, 2, 3):
+        bench.reader.tag = tag
+        bench.session.measure(f"REGISTER Tag {tag}", "")
+        bench.run(2)
+    bench.reader.tag = 2
+    bench.session.measure("IDENTIFY", "")
+    bench.run(2)
+    done = bench.session.done
+    assert (done.result, done.fields["slot"], done.fields["skipped"]) == ("pass", "1", "0")
+    assert float(done.fields["second_ncc"]) < float(done.fields["ncc"])
+    assert bench.session.matched_profile().name == "Tag 2"
+
+    bench.reader.tag = 9
+    bench.session.measure("IDENTIFY", "")
+    bench.run(2)
+    assert bench.session.done.result == "fail"
+
+    bench.reader.tag = 2
+    bench.session.measure("REGISTER Tag 2 again", "")
+    bench.run(2)
+    bench.session.measure("IDENTIFY", "")
+    bench.run(2)
+    assert bench.session.done.result == "ambiguous"
+    bench.session.command("SET step_hz 20000000")
+    bench.session.measure("IDENTIFY", "")
+    bench.run(2)
+    assert bench.session.done.result == "no_profiles"
+    assert bench.session.matched_profile() is None
+
+
 def test_stop_keeps_the_points_measured():
     bench = Bench()
     bench.rf_on()

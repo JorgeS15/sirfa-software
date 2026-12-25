@@ -65,6 +65,7 @@ class DemoReader:
             "register_sweeps": "3", "verify_samples": "16", "verify_sweeps": "1",
             "tx_target_dbm": "13.00", "rx_target_dbm": "-50.00", "tx_agc": "1",
             "tx_att_db": "10.0", "rx_agc": "1", "rx_att_db": "10.0", "language": "0",
+            "identify_margin": "0.02", "privacy": "0",
         }
         self._task = "none"
         self._result = "none"
@@ -154,8 +155,30 @@ class DemoReader:
             else:
                 good = score >= float(self._settings["verify_threshold"])
                 self._end("pass" if good else "fail", f" ncc={score:.4f} compared={compared}")
+        elif self._task == "identify":
+            self._identify(average)
         else:
             self._end("done")
+
+    def _identify(self, average: list[float]) -> None:
+        _, start, step, total = self._plan
+        scores = sorted(((_ncc(values, average)[0], slot)
+                         for slot, (_, first, spacing, values) in self._profiles.items()
+                         if (first, spacing, len(values)) == (start, step, total)), reverse=True)
+        if not scores:
+            self._end("no_profiles")
+            return
+        best, slot = scores[0]
+        second, second_slot = scores[1] if len(scores) > 1 else (0.0, -1)
+        if best < float(self._settings["verify_threshold"]):
+            result = "fail"
+        elif second_slot >= 0 and best - second < float(self._settings["identify_margin"]):
+            result = "ambiguous"
+        else:
+            result = "pass"
+        self._end(result, f" slot={slot} ncc={best:.4f} second_slot={second_slot} "
+                          f"second_ncc={second:.4f} compared={len(scores)} "
+                          f"skipped={len(self._profiles) - len(scores)}")
 
     def _end(self, result: str, extra: str = "") -> None:
         task, self._task, self._result = self._task, "none", result
@@ -170,7 +193,9 @@ class DemoReader:
         self._task, self._result = task, "none"
         self._plan, self._values = (output, start, step, total), []
         self._sweeps = []
-        self._sweep_count = int(self._settings.get(f"{task}_sweeps", 1))
+        key = {"register": "register_sweeps", "verify": "verify_sweeps",
+               "identify": "verify_sweeps"}.get(task)
+        self._sweep_count = int(self._settings[key]) if key else 1
         self._next_point = self._clock()
         self._point_time = POINT_TIME_S + (dwell_us / 1e6 if output != "TX" else 0.0)
         self._say("OK")
@@ -239,14 +264,21 @@ class DemoReader:
     def _do_register(self, rest: str) -> None:
         if check_name(rest):
             raise ValueError
-        start, stop, step = (int(self._settings[key]) for key in ("start_hz", "stop_hz", "step_hz"))
         self._label = rest
-        self._start("register", "TX", start, step, (stop - start) // step + 1)
+        self._start("register", "TX", *self._range())
+
+    def _range(self) -> tuple[int, int, int]:
+        start, stop, step = (int(self._settings[key])
+                             for key in ("start_hz", "stop_hz", "step_hz"))
+        return start, step, (stop - start) // step + 1
 
     def _do_verify(self, rest: str) -> None:
         _, start, step, values = self._profiles[int(rest)]
         self._slot = int(rest)
         self._start("verify", "TX", start, step, len(values))
+
+    def _do_identify(self, _: str) -> None:
+        self._start("identify", "TX", *self._range())
 
     def _do_profiles(self, _: str) -> None:
         self._say("OK")
@@ -280,7 +312,8 @@ class DemoReader:
         start, stop, step = (int(new[key]) for key in ("start_hz", "stop_hz", "step_hz"))
         if new.keys() != self._settings.keys() or check_sweep("TX", start, stop, step) \
                 or not 0 <= float(new["verify_threshold"]) <= 1 \
-                or any(new[key] not in ("0", "1") for key in ("tx_agc", "rx_agc", "language")) \
+                or not 0 <= float(new["identify_margin"]) <= 1 \
+                or any(new[key] not in ("0", "1") for key in ("tx_agc", "rx_agc", "language", "privacy")) \
                 or not -20 <= float(new["tx_target_dbm"]) <= 13 \
                 or not -55 <= float(new["rx_target_dbm"]) <= -5 \
                 or not 0 <= float(new["tx_att_db"]) <= 31.5 \

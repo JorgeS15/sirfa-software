@@ -114,6 +114,13 @@ class Session:
         self._listed = False
         self.client.send("PROFILES", on_list=listed)
 
+    def matched_profile(self) -> ProfileInfo | None:
+        """Profile that the reader found most similar in the last Identify."""
+        slot = self.done.fields.get("slot") if self.done is not None else None
+        if self.done is None or self.done.task != "identify" or slot is None:
+            return None
+        return next((info for info in self.profiles if str(info.slot) == slot), None)
+
     def fetch_profile(self, info: ProfileInfo, use: Callable[[Trace], None],
                       on_refused: Callable[[str], None] | None = None) -> None:
         command = f"PROFILE {info.slot}"
@@ -164,7 +171,8 @@ class Session:
             self.done = event
             if self.trace is not None:
                 self.trace.result = event.result
-                if self._finished and event.result in ("done", "pass", "fail", "no_data"):
+                if self._finished and event.result in (
+                        "done", "pass", "fail", "ambiguous", "no_data", "no_profiles"):
                     self.trace.average([*self._finished, self.trace.points], self.sweeps)
             self.changed("done")
             if event.task == "register" and "slot" in event.fields:

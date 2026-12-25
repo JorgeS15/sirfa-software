@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.7.0] - 2026-12-25
+
+### Added
+- Identify tag, of firmware 0.7: compares the tag with every profile of the reader, names the one found and draws its profile. Verifying against one profile is still possible.
+- Setting of the privacy mode, which hides the graph on the reader display.
+
 ## [0.6.0] - 2026-12-25
 
 ### Added

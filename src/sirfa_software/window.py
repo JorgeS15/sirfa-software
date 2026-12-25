@@ -38,6 +38,8 @@ RESULTS = {
     "stopped": "Stopped",
     "rf_fault": "The RF chain failed during the measurement",
     "lock_lost": "The synthesizer lost its lock",
+    "ambiguous": "No result: two profiles are too similar to this tag",
+    "no_profiles": "No profile of the reader has the range and step of Register",
     "not_saved": "Measured, but not saved: the memory is full or failed",
 }
 FAULTS = {
@@ -55,6 +57,7 @@ SETTINGS = {
     "verify_threshold": "Verify: NCC needed for PASS",
     "verify_samples": "Verify: readings per point",
     "verify_sweeps": "Verify: sweeps averaged",
+    "identify_margin": "Identify: NCC margin to the second profile",
     "min_usable_pct": "Points needed for a result (%)",
     "tx_agc": "TX level control (AGC)",
     "tx_target_dbm": "TX power at the antenna (dBm)",
@@ -65,10 +68,12 @@ SETTINGS = {
     "rf_idle_minutes": "RF off without use (min, 0 = never)",
     "brightness_pct": "Display brightness (%)",
     "language": "Language of the reader display",
+    "privacy": "Privacy: hide the graph on the reader",
 }
 CHOICES = {
     "tx_agc": ("Off", "On"),
     "rx_agc": ("Off", "On"),
+    "privacy": ("Off", "On"),
     "language": ("English", "Portugu\u00eas"),
 }
 # AGC setting: the one in force with the AGC on, and with it off.
@@ -169,10 +174,12 @@ class MainWindow(QMainWindow):
         self.tag_name = QLineEdit(placeholderText="Name of the tag")
         self.tag_name.returnPressed.connect(self.register)
         self.register_button = _button("Register tag", self.register)
+        self.identify_button = _button("Identify tag", self.identify)
+        self.identify_button.setToolTip("Compares the tag with every profile of the reader")
         self.read_button = _button("Read tag without saving", self.read_tag)
         self.profiles = QListWidget()
         self.profiles.itemSelectionChanged.connect(self._update_controls)
-        self.verify_button = _button("Verify tag", self.verify)
+        self.verify_button = _button("Verify against this profile", self.verify)
         self.show_button = _button("Show", self.show_profile)
         self.delete_button = _button("Delete", self.delete_profile)
         self.export_all_button = _button("Export all tags...", self.export_all)
@@ -181,6 +188,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(page)
         layout.addWidget(self.tag_name)
         layout.addWidget(self.register_button)
+        layout.addWidget(self.identify_button)
         layout.addWidget(self.read_button)
         layout.addWidget(QLabel("Profiles stored in the reader"))
         layout.addWidget(self.profiles, 1)
@@ -300,6 +308,7 @@ class MainWindow(QMainWindow):
             button.setEnabled(measure)
         chosen = bool(self.profiles.selectedItems())
         readable = chosen and isinstance(self._chosen_profile(), ProfileInfo)
+        self.identify_button.setEnabled(measure and bool(session.profiles))
         self.verify_button.setEnabled(measure and readable)
         self.show_button.setEnabled(idle and readable)
         self.delete_button.setEnabled(idle and chosen)
@@ -475,11 +484,29 @@ class MainWindow(QMainWindow):
     def _measurement_done(self) -> None:
         done, trace = self.session.done, self.session.trace
         text = RESULTS.get(done.result, done.result)
+        unit = "points"
+        if done.task == "identify":
+            unit = "profiles compared"
+            match = self.session.matched_profile()
+            if match is not None or "slot" in done.fields:
+                name = match.name if match is not None else f"slot {done.fields['slot']}"
+                text += f": {name}" if done.result == "pass" else f": the closest is {name}"
+            if match is not None:
+                self._fetch_and_show(match)
+        details = []
         if "ncc" in done.fields:
-            text += f"  (NCC {done.fields['ncc']}, {done.fields.get('compared', '?')} points)"
+            details.append(f"NCC {done.fields['ncc']}")
+        if done.fields.get("second_slot", "-1") != "-1":
+            details.append(f"second {done.fields.get('second_ncc', '?')}")
+        if "compared" in done.fields:
+            details.append(f"{done.fields['compared']} {unit}")
+        if details:
+            text += f"  ({', '.join(details)})"
+        if done.fields.get("skipped", "0") != "0":
+            text += f"  |  {done.fields['skipped']} not compared (other range, or damaged)"
         # After Register the points come from the memory of the reader.
         if trace is not None and trace.missing and done.result != "stopped" \
-                and "slot" not in done.fields:
+                and done.task != "register":
             text += f"  |  {trace.missing} points did not reach the PC"
         self._show_result(text, RESULT_STYLE.get(done.result, ""))
         self._live = None
@@ -556,7 +583,9 @@ class MainWindow(QMainWindow):
         return self.profiles.selectedItems()[0].data(Qt.ItemDataRole.UserRole)
 
     def show_profile(self) -> None:
-        info = self._chosen_profile()
+        self._fetch_and_show(self._chosen_profile())
+
+    def _fetch_and_show(self, info: ProfileInfo) -> None:
         self._guard(lambda: self.session.fetch_profile(
             info, lambda trace: self._profile_received(info.slot, trace)))
 
@@ -566,6 +595,9 @@ class MainWindow(QMainWindow):
         if item is not None:
             self._take_trace(item)
         self._profile_items[slot] = self.add_trace(trace)
+
+    def identify(self) -> None:
+        self._guard(lambda: self.session.measure("IDENTIFY", ""))
 
     def verify(self) -> None:
         """Shows the profile below the new measurement."""
