@@ -63,7 +63,7 @@ class DemoReader:
             "start_hz": "4000000000", "stop_hz": "8000000000", "step_hz": "10000000",
             "verify_threshold": "0.95", "register_samples": "16",
             "register_sweeps": "3", "verify_samples": "16", "verify_sweeps": "1",
-            "tx_target_dbm": "13.00", "rx_target_dbm": "-50.00", "tx_agc": "1",
+            "tx_target_dbm": "13.00", "rx_target_dbm": "-54.50", "tx_agc": "1",
             "tx_att_db": "10.0", "rx_agc": "1", "rx_att_db": "10.0", "language": "0",
             "identify_margin": "0.02", "privacy": "0",
         }
@@ -316,7 +316,7 @@ class DemoReader:
                 or any(new[key] not in ("0", "1") for key in ("tx_agc", "rx_agc", "language", "privacy")) \
                 or not -20 <= float(new["tx_target_dbm"]) <= 13 \
                 or not -55 <= float(new["rx_target_dbm"]) <= -5 \
-                or not 0 <= float(new["tx_att_db"]) <= 31.5 \
+                or not 6.5 <= float(new["tx_att_db"]) <= 31.5 \
                 or not 0 <= float(new["rx_att_db"]) <= 63 \
                 or not 1 <= int(new["register_sweeps"]) <= 10 \
                 or not 1 <= int(new["verify_sweeps"]) <= 10 \

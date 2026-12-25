@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.1] - 2026-12-25
+
+### Changed
+- The demo reader has the RX level (-54.5 dBm) and the TX attenuation limits (6.5 to 31.5 dB) of firmware 0.7.1.
+
 ## [0.7.0] - 2026-12-25
 
 ### Added
