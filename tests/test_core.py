@@ -101,6 +101,15 @@ def test_register_shows_the_stored_average():
     assert changes[-1] == "stored"
 
 
+def test_expected_time():
+    timing = protocol.Timing.from_fields({"point_us": "3300", "sample_ns": "2000"})
+    assert timing.seconds(401, sweeps=3, samples=16) == pytest.approx(4.0084, abs=1e-3)
+    assert timing.seconds(101, dwell_us=6700) == pytest.approx(1.01)
+    assert protocol.Timing.from_fields({}) is None
+    assert protocol.format_time(4.0084) == "about 4.0 s"
+    assert protocol.format_time(59.7) == "about 1 min 0 s"
+
+
 def test_sweep_limits():
     assert protocol.check_sweep("TX", 4 * 10**9, 8 * 10**9, 2 * 10**6) == ""
     assert "4001 points" in protocol.check_sweep("TX", 4 * 10**9, 8 * 10**9, 10**6)

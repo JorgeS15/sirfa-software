@@ -189,5 +189,32 @@ def check_sweep(output: str, start_hz: int, stop_hz: int, step_hz: int) -> str:
     return ""
 
 
+@dataclass(frozen=True)
+class Timing:
+    """Typical times of the reader, from the answer to HELLO."""
+
+    point_us: float
+    sample_ns: float
+
+    @classmethod
+    def from_fields(cls, fields: dict[str, str]) -> Timing | None:
+        try:
+            return cls(float(fields["point_us"]), float(fields["sample_ns"]))
+        except (KeyError, ValueError):
+            return None
+
+    def seconds(self, points: int, sweeps: int = 1, samples: int = 0, dwell_us: int = 0) -> float:
+        """`samples` counts on the TX output, and `dwell_us` on the other ones."""
+        point_us = self.point_us + samples * self.sample_ns / 1000 + dwell_us
+        return sweeps * points * point_us / 1e6
+
+
+def format_time(seconds: float) -> str:
+    if seconds < 10:
+        return f"about {max(seconds, 0.1):.1f} s"
+    minutes, rest = divmod(round(seconds), 60)
+    return f"about {minutes} min {rest} s" if minutes else f"about {rest} s"
+
+
 def format_level(value: float) -> str:
     return "nan" if math.isnan(value) else f"{value:.2f}"

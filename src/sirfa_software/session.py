@@ -7,7 +7,7 @@ from datetime import datetime
 
 from .client import Client
 from .protocol import (PROTOCOL_VERSION, DamagedProfile, DataEvent, DoneEvent, Event, PointEvent,
-                       ProfileInfo, Response, RfEvent, StartEvent)
+                       ProfileInfo, Response, RfEvent, StartEvent, Timing)
 from .trace import Trace
 from .transport import Transport
 
@@ -31,6 +31,7 @@ class Session:
         self.firmware = ""
         self.reader = ""
         self.simulated = False
+        self.timing: Timing | None = None  # unknown in firmware without these fields
         self.ready = False  # the reader answered to HELLO
         self.rf = "off"
         self.fault = "none"
@@ -65,6 +66,7 @@ class Session:
         self.firmware = answer.fields.get("firmware", "")
         self.reader = answer.fields.get("reader", "")
         self.simulated = answer.fields.get("simulated", "0") != "0"
+        self.timing = Timing.from_fields(answer.fields)
         self.ready = True
         self.changed("hello")
         self.client.send("STATUS", self._status)

@@ -21,7 +21,7 @@ from .demo import DemoReader
 from .export import TagExport
 from .plot import COLORS, IMAGE_FORMATS, draw, save_image
 from .protocol import (MAX_COMMAND, OUTPUT_LIMITS, OUTPUTS, DamagedProfile, ProfileInfo,
-                       check_name, check_sweep)
+                       check_name, check_sweep, format_time)
 from .session import Session
 from .trace import QUANTITIES, Trace, TraceFileError, safe_name
 from .transport import (ProcessTransport, SerialTransport, Transport, TransportError, list_ports)
@@ -131,10 +131,11 @@ class MainWindow(QMainWindow):
         top.addWidget(self.state, 1)
         top.addWidget(self.stop_button)
 
+        settings = self._build_settings()  # first: the other pages show times that need it
         tabs = QTabWidget()
         tabs.addTab(self._build_tags(), "Tags")
         tabs.addTab(self._build_manual(), "Manual control")
-        tabs.addTab(self._build_settings(), "Reader settings")
+        tabs.addTab(settings, "Reader settings")
         tabs.addTab(self._build_log(), "Log")
 
         splitter = QSplitter()
@@ -185,6 +186,9 @@ class MainWindow(QMainWindow):
         self.tone_freq = _megahertz(6000)
         self.tone_button = _button("Output on", self.tone)
         self.output_note = QLabel(wordWrap=True)
+        self.sweep_time = QLabel()
+        for box in (self.start, self.stop_at, self.step, self.dwell):
+            box.valueChanged.connect(self._update_times)
 
         sweep = QGroupBox("Linear sweep")
         form = QFormLayout(sweep)
@@ -192,6 +196,7 @@ class MainWindow(QMainWindow):
         form.addRow("Stop", self.stop_at)
         form.addRow("Step", self.step)
         form.addRow("Time per point", self.dwell)
+        form.addRow("Expected time", self.sweep_time)
         form.addRow(self.sweep_button)
         tone = QGroupBox("Single frequency")
         form = QFormLayout(tone)
@@ -214,11 +219,14 @@ class MainWindow(QMainWindow):
         self.settings.verticalHeader().hide()
         self.settings.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.Stretch)
+        self.settings.itemChanged.connect(self._update_times)
+        self.settings_time = QLabel(wordWrap=True)
         self.load_button = _button("Read from reader", self.load_settings)
         self.apply_button = _button("Apply changes", self.apply_settings)
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.addWidget(self.settings, 1)
+        layout.addWidget(self.settings_time)
         layout.addLayout(_row(self.load_button, self.apply_button))
         return page
 
@@ -262,6 +270,7 @@ class MainWindow(QMainWindow):
         return page
 
     def _update_controls(self) -> None:
+        self._update_times()
         session = self.session
         ready = session is not None and session.ready
         idle = ready and session.task == "none" and self._export is None
@@ -302,6 +311,48 @@ class MainWindow(QMainWindow):
         if session.simulated:
             text += "  |  simulated reader"
         self.state.setText(text)
+
+    def _setting(self, key: str, default: int = 1) -> int:
+        """Value in the table, also before it is applied. ValueError if it is not a
+        whole number."""
+        for row in range(self.settings.rowCount()):
+            name, cell = self.settings.item(row, 0), self.settings.item(row, 1)
+            if name is not None and cell is not None \
+                    and name.data(Qt.ItemDataRole.UserRole) == key:
+                return int(cell.text())
+        return default
+
+    def _update_times(self) -> None:
+        """Expected times, from the times that the reader gives and the settings."""
+        self.sweep_time.setText("-")
+        self.settings_time.clear()
+        timing = self.session.timing if self.session is not None else None
+        if timing is None or self.settings.rowCount() == 0:
+            return
+        try:
+            samples = self._setting("register_samples")
+            output = self.output.currentText()
+            sweep = (_hz(self.start), _hz(self.stop_at), _hz(self.step))
+            if not check_sweep(output, *sweep):
+                points = (sweep[1] - sweep[0]) // sweep[2] + 1
+                on_tx = output == "TX"
+                self.sweep_time.setText(format_time(timing.seconds(
+                    points, samples=samples if on_tx else 0,
+                    dwell_us=0 if on_tx else self.dwell.value())))
+
+            tag = [self._setting(key, 0) for key in ("start_hz", "stop_hz", "step_hz")]
+            if check_sweep("TX", *tag):
+                return
+            points = (tag[1] - tag[0]) // tag[2] + 1
+            register = timing.seconds(points, self._setting("register_sweeps"), samples)
+            verify = timing.seconds(points, self._setting("verify_sweeps"),
+                                    self._setting("verify_samples"))
+            self.settings_time.setText(
+                f"Expected time with these values ({points} points):\n"
+                f"Register: {format_time(register)}\n"
+                f"Verify, for a tag registered with this range: {format_time(verify)}")
+        except ValueError:
+            pass  # a value is still being written
 
     def show_error(self, text: str) -> None:
         QMessageBox.warning(self, "SIRFA reader", text)
@@ -472,6 +523,7 @@ class MainWindow(QMainWindow):
         self.output_note.setText(
             "TX antenna: the reader measures the levels at each point." if output == "TX" else
             "This output has no detector: the signal comes out, but there is no graph.")
+        self._update_times()
 
     def _fill_profiles(self) -> None:
         self.profiles.clear()
@@ -565,6 +617,7 @@ class MainWindow(QMainWindow):
             cell.setData(Qt.ItemDataRole.UserRole, value)
             self.settings.setItem(row, 0, name)
             self.settings.setItem(row, 1, cell)
+        self._update_times()
 
     def apply_settings(self) -> None:
         changed = []

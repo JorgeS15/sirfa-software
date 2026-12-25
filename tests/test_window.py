@@ -100,6 +100,12 @@ def test_settings_and_delete(window):
     window.settings.item(rows["step_hz"], 1).setText("100000000")
     window.settings.item(rows["register_sweeps"], 1).setText("2")
     window.settings.item(rows["register_samples"], 1).setText("64")
+    # 41 points x 2 sweeps x 3.5 ms, before the values are applied
+    assert "Register: about 0.3 s" in window.settings_time.text()
+    assert window.sweep_time.text() == "about 1.4 s"
+    window.settings.item(rows["register_sweeps"], 1).setText("x")
+    assert window.settings_time.text() == ""
+    window.settings.item(rows["register_sweeps"], 1).setText("2")
     window.apply_button.click()
     window.tag_name.setText("Tag B")
     window.register_button.click()

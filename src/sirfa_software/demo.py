@@ -185,7 +185,8 @@ class DemoReader:
             self._say("ERR data")  # there is no such profile
 
     def _do_hello(self, _: str) -> None:
-        self._say(f"OK protocol=1 firmware=demo reader={READER_ID} simulated=1")
+        self._say(f"OK protocol=1 firmware=demo reader={READER_ID} simulated=1 "
+                  f"point_us={POINT_TIME_S * 1e6:.0f} sample_ns=0")
         self._set_rf(self._rf)
 
     def _do_status(self, _: str) -> None:
