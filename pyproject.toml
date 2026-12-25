@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sirfa-software"
+version = "0.1.0"
+description = "PC software for the SIRFA reader"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["matplotlib>=3.8", "pyserial>=3.5", "PySide6>=6.6"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+build = ["pyinstaller>=6"]
+
+[project.gui-scripts]
+sirfa-software = "sirfa_software.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

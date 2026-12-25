@@ -1,0 +1,222 @@
+import math
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from sirfa_software import __version__, protocol
+from sirfa_software.client import ANSWER_TIMEOUT_S, Client
+from sirfa_software.demo import DemoReader
+from sirfa_software.session import Session
+from sirfa_software.trace import Trace, TraceFileError
+from sirfa_software.transport import TransportError
+
+
+class Clock:
+    now = 0.0
+
+    def __call__(self):
+        return self.now
+
+
+class Wire:
+    """Transport whose input is written by the test."""
+
+    def __init__(self):
+        self.incoming, self.sent, self.closed = b"", b"", False
+
+    def read(self):
+        data, self.incoming = self.incoming, b""
+        return data
+
+    def write(self, data):
+        self.sent += data
+
+    def close(self):
+        self.closed = True
+
+
+class Bench:
+    """Session with the demo reader, on a virtual clock."""
+
+    def __init__(self):
+        self.clock = Clock()
+        self.reader = DemoReader(self.clock)
+        self.changes = []
+        self.session = Session(self.reader, self.changes.append)
+        self.run(0.1)
+
+    def run(self, seconds):
+        for _ in range(int(seconds / 0.05) + 1):
+            self.clock.now += 0.05
+            self.session.client.poll()
+
+    def rf_on(self):
+        self.session.command("RF ON")
+        self.run(0.5)
+        assert self.session.rf == "ready"
+
+
+def test_lines():
+    point = protocol.parse_line("*POINT 3 4030000000 13.01 -2.00 -31.50 -44.51 1\r\n")
+    assert point == protocol.PointEvent(3, 4030000000, 13.01, -2.0, -31.5, -44.51, 1)
+    profile = protocol.parse_line("*PROFILE 2 401 4000000000 10000000 this My tag 7")
+    assert (profile.slot, profile.name) == (2, "My tag 7")
+    assert math.isnan(protocol.parse_line("*DATA 0 4000000000 nan").response_db)
+    assert protocol.parse_line("*NEWS from a newer firmware") is None
+    assert protocol.parse_line("ERR state").error == "state"
+    with pytest.raises(protocol.ProtocolError):
+        protocol.parse_line("*POINT 3 40300")
+
+
+def test_sweep_limits():
+    assert protocol.check_sweep("TX", 4 * 10**9, 8 * 10**9, 2 * 10**6) == ""
+    assert "4001 points" in protocol.check_sweep("TX", 4 * 10**9, 8 * 10**9, 10**6)
+    assert protocol.check_sweep("TX", 3 * 10**9, 8 * 10**9, 10**7)
+    assert protocol.check_sweep("RF32", 16 * 10**9, 17 * 10**9, 10**4)
+
+
+def test_answers_keep_their_order_and_events_come_between():
+    wire, events, seen = Wire(), [], []
+    client = Client(wire, events.append)
+    client.send("PROFILE 1", on_list=lambda rows: seen.append(("list", len(rows))))
+    client.send("TONE TX 1", lambda answer: seen.append(("tone", answer.ok)))
+    assert wire.sent == b"PROFILE 1\n"  # one command at a time
+    wire.incoming = b"*RF ready none none\nOK\n*DATA 0 4000000000 -4"
+    client.poll()
+    wire.incoming = b"5.00\n*RF off none none\n*DATA 1 4010000000 nan\n*END\n"
+    client.poll()
+    assert wire.sent.endswith(b"TONE TX 1\n")
+    wire.incoming = b"ERR arg\n"
+    client.poll()
+    assert seen == [("list", 2), ("tone", False)]
+    assert [event.state for event in events] == ["ready", "off"]
+
+
+def test_stop_passes_in_front():
+    wire, lists, late = Wire(), [], []
+    client = Client(wire, lambda event: None)
+    client.send("PROFILE 0", on_list=lists.append)
+    client.send("VERIFY 0", late.append)
+    wire.incoming = b"OK slot=0\n*DATA 0 4000000000 -45.00\n"
+    client.poll()
+    client.send("STOP")
+    assert wire.sent == b"PROFILE 0\nSTOP\n"
+    wire.incoming = b"OK\n*DATA 1 4010000000 -45.00\n*END\n"
+    client.poll()
+    assert (lists, late) == ([], []) and b"VERIFY" not in wire.sent
+
+
+def test_close_can_stop_the_reader():
+    wire = Wire()
+    client = Client(wire, lambda event: None)
+    client.close(stop=True)
+    assert wire.sent == b"STOP\n" and wire.closed
+
+
+def test_silence_is_an_error():
+    clock = Clock()
+    client = Client(Wire(), lambda event: None, clock=clock)
+    client.send("HELLO")
+    client.poll()
+    clock.now = ANSWER_TIMEOUT_S + 0.1
+    with pytest.raises(TransportError):
+        client.poll()
+
+
+def test_wrong_protocol_version_is_refused():
+    wire, changes = Wire(), []
+    session = Session(wire, changes.append)
+    wire.incoming = b"OK protocol=2 firmware=9.0\n"
+    session.client.poll()
+    assert changes == ["error"] and not session.ready
+
+
+def test_register_verify_and_read_back():
+    bench = Bench()
+    session = bench.session
+    assert session.simulated
+    bench.rf_on()
+    session.measure("REGISTER Tag A", "Tag A")
+    bench.run(3)
+    assert session.done.result == "done" and session.trace.usable == 401
+    assert [info.name for info in session.profiles] == ["Tag A"]
+
+    stored = []
+    session.fetch_profile(session.profiles[0], stored.append)
+    bench.run(0.1)
+    _, kept = stored[0].series("response_db")
+    _, measured = session.trace.series("response_db")
+    assert kept == measured
+
+    session.measure("VERIFY 0", "Verify")
+    bench.run(3)
+    assert session.done.result == "pass"
+    bench.reader.tag = 2
+    session.measure("VERIFY 0", "Verify")
+    bench.run(3)
+    assert session.done.result == "fail"
+
+
+def test_stop_keeps_the_points_measured():
+    bench = Bench()
+    bench.rf_on()
+    bench.session.measure("SWEEP TX 4000000000 8000000000 2000000 0", "Sweep")
+    bench.run(1)
+    bench.session.command("STOP")
+    bench.run(0.1)
+    trace = bench.session.trace
+    assert trace.result == "stopped" and 0 < len(trace.points) < trace.total == 2001
+
+
+def test_refused_command_is_reported():
+    bench = Bench()
+    bench.session.measure("VERIFY 5", "Verify")
+    bench.run(0.1)
+    assert "error" in bench.changes and "VERIFY 5" in bench.session.error
+
+
+def test_outputs_without_detector_have_no_levels():
+    bench = Bench()
+    bench.rf_on()
+    bench.session.measure("SWEEP RF16 8000000000 9000000000 100000000 0", "Sweep")
+    bench.run(1)
+    assert len(bench.session.trace.points) == 11
+    assert not bench.session.trace.has("response_db")
+
+
+def make_trace():
+    trace = Trace("Tag=A", "sweep", "TX", 4, 4 * 10**9, 10**7, simulated=True)
+    trace.add(protocol.PointEvent(0, 4_000_000_000, 13.0, -2.0, -30.0, -43.0, 1))
+    trace.add(protocol.PointEvent(1, 4_010_000_000, 13.0, -2.0, -70.0, -83.0, 0x11))
+    trace.add(protocol.PointEvent(3, 4_030_000_000, 13.0, -2.0, -31.0, -44.0, 1))
+    return trace
+
+
+def test_lost_and_out_of_range_points_are_gaps():
+    trace = make_trace()
+    freqs, values = trace.series("response_db")
+    assert freqs == [4.0, 4.01, 4.02, 4.03]
+    assert values[0] == -43.0 and values[3] == -44.0
+    assert math.isnan(values[1]) and math.isnan(values[2])
+    assert (trace.missing, trace.usable) == (1, 2)
+
+
+def test_csv_round_trip(tmp_path):
+    trace = make_trace()
+    trace.save_csv(tmp_path / "a.csv")
+    assert Trace.load_csv(tmp_path / "a.csv") == trace
+
+
+@pytest.mark.parametrize("text", ["", "a,b\n1,2\n", "# SIRFA trace\n# total=x\n"])
+def test_other_csv_files_are_refused(tmp_path, text):
+    (tmp_path / "b.csv").write_text(text)
+    with pytest.raises(TraceFileError):
+        Trace.load_csv(tmp_path / "b.csv")
+
+
+def test_version_is_the_same_everywhere():
+    root = Path(__file__).parents[1]
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    assert project["project"]["version"] == __version__
+    assert f"## [{__version__}]" in (root / "CHANGELOG.md").read_text(encoding="utf-8")

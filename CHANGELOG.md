@@ -1,0 +1,11 @@
+# Changelog
+
+## [0.1.0] - 2026-12-25
+
+### Added
+- Connection to the reader over a serial port, with a log of the conversation.
+- Register, verify, show and delete tags, manual sweep, single frequency, RF on and off, and STOP.
+- Graph of magnitude against frequency, with several traces, updated during the measurement.
+- Export of the graph as PNG, SVG or PDF, and of each trace as CSV. The CSV files can be opened again.
+- Editing of the reader settings.
+- Demo reader, to try the program without a board. Its graphs and files are marked as simulated.

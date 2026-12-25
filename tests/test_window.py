@@ -1,0 +1,124 @@
+"""Uses the real window, with the demo reader. In CI it also leaves a screenshot
+and an exported image in the folder of SIRFA_SCREENSHOTS."""
+
+import os
+import time
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("PySide6")
+
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox  # noqa: E402
+
+from sirfa_software.plot import COLORS  # noqa: E402
+from sirfa_software.trace import Trace  # noqa: E402
+from sirfa_software.window import MainWindow  # noqa: E402
+
+
+@pytest.fixture
+def window(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    errors = []
+    monkeypatch.setattr(MainWindow, "show_error", lambda self, text: errors.append(text))
+    monkeypatch.setattr(QMessageBox, "question",
+                        lambda *args: QMessageBox.StandardButton.Yes)
+    window = MainWindow()
+    window.errors = errors
+    window.app = app
+    window.show()
+    yield window
+    window.close()
+
+
+def wait(window, condition, seconds=15):
+    end = time.monotonic() + seconds
+    while not condition():
+        assert time.monotonic() < end, "timeout"
+        window.app.processEvents()
+        time.sleep(0.005)
+
+
+def connect(window):
+    window.port.setCurrentIndex(window.port.findData("demo"))
+    window.connect_button.click()
+    wait(window, lambda: window.settings.rowCount() > 0)
+    window.rf_button.click()
+    wait(window, lambda: window.register_button.isEnabled())
+
+
+def finish(window):
+    wait(window, lambda: window.session.task != "none")
+    wait(window, lambda: window.session.task == "none")
+    wait(window, lambda: not window._dirty)
+
+
+def test_register_verify_and_export(window, monkeypatch, tmp_path):
+    connect(window)
+    window.tag_name.setText("Tag A")
+    window.register_button.click()
+    finish(window)
+    wait(window, lambda: window.profiles.count() == 1)
+
+    window.profiles.setCurrentRow(0)
+    window.verify_button.click()
+    finish(window)
+    assert window.result.text().startswith("PASS")
+    assert [trace.name for trace, _ in window.visible_traces()] == [
+        "Tag A", "Tag A (profile)", "Tag A (verify)"]
+
+    folder = Path(os.environ.get("SIRFA_SCREENSHOTS", tmp_path))
+    folder.mkdir(parents=True, exist_ok=True)
+    window.app.processEvents()
+    assert window.grab().save(str(folder / "window.png"))
+    for button, name in ((window.image_button, "tag.png"), (window.image_button, "tag.svg"),
+                         (window.image_button, "tag.pdf"), (window.csv_button, "tag.csv")):
+        monkeypatch.setattr(QFileDialog, "getSaveFileName",
+                            lambda *args, path=folder / name: (str(path), ""))
+        button.click()
+        assert (folder / name).stat().st_size > 1000
+    assert Trace.load_csv(folder / "tag.csv").name == "Tag A (verify)"
+    assert window.errors == []
+
+
+def test_tone_stop_and_disconnect(window):
+    connect(window)
+    window.tone_button.click()
+    wait(window, lambda: window.session.task == "tone")
+    assert not window.sweep_button.isEnabled()
+    window.stop_button.click()
+    wait(window, lambda: window.session.task == "none")
+    window.connect_button.click()
+    assert window.session is None and not window.stop_button.isEnabled()
+
+
+def test_settings_and_delete(window):
+    connect(window)
+    rows = {window.settings.item(row, 0).text(): row for row in range(window.settings.rowCount())}
+    window.settings.item(rows["step_hz"], 1).setText("100000000")
+    window.apply_button.click()
+    window.tag_name.setText("Tag B")
+    window.register_button.click()
+    finish(window)
+    assert window.visible_traces()[0][0].total == 41
+    wait(window, lambda: window.profiles.count() == 1)
+    window.profiles.setCurrentRow(0)
+    window.delete_button.click()
+    wait(window, lambda: window.profiles.count() == 0)
+
+
+def test_wrong_values_are_refused_before_the_reader(window):
+    connect(window)
+    window.register_button.click()  # no name
+    window.step.setValue(1)
+    window.sweep_button.click()  # 4001 points
+    assert len(window.errors) == 2 and window.session.task == "none"
+
+
+def test_ninth_trace_hides_the_oldest(window):
+    items = [window.add_trace(Trace(f"T{i}", total=2, start_hz=4 * 10**9, step_hz=10**7))
+             for i in range(9)]
+    assert items[0].checkState() == Qt.CheckState.Unchecked
+    colors = [color for _, color in window.visible_traces()]
+    assert sorted(colors) == sorted(COLORS)
