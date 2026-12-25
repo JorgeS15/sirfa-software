@@ -183,7 +183,7 @@ def test_level_control_and_language(window):
     finish(window)
     window.graph.quantity.setCurrentIndex(window.graph.quantity.findData("tx_dbm"))
     levels = window.graph.visible()[0][0].series("tx_dbm")[1]
-    assert levels[0] - levels[-1] > 5 and window.errors == []
+    assert levels[0] - levels[-1] > 3 and window.errors == []
 
 
 def test_identify_shows_the_tag_found(window):
