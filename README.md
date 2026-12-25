@@ -62,7 +62,7 @@ The [description of the code](docs/architecture.md) says what each folder does, 
 
 ## Current status
 
-The program was tested with the demo reader, with the simulated reader of sirfa-firmware 0.7.1 and through a pseudo serial port. It has not been tested with a real board yet.
+The program was tested with the demo reader, with the simulated reader of sirfa-firmware 0.10.2 and through a pseudo serial port. It has not been tested with a real board yet.
 
 ## Author
 

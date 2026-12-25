@@ -290,7 +290,15 @@ def test_demo_without_level_control():
     bench.session.measure("SWEEP TX 4000000000 8000000000 100000000 0", "S")
     bench.run(1)
     levels = bench.session.trace.series("tx_dbm")[1]
-    assert levels[0] == pytest.approx(3, abs=0.5) and levels[-1] == pytest.approx(-3, abs=0.5)
+    assert levels[0] == pytest.approx(-0.5, abs=0.5) and levels[-1] == pytest.approx(-4.5, abs=0.5)
+
+
+@pytest.mark.parametrize("change", ["min_usable_pct 49", "rf_idle_minutes 61", "brightness_pct 4"])
+def test_demo_has_the_limits_of_the_firmware(change):
+    bench = Bench()
+    bench.session.command(f"SET {change}")
+    bench.run(0.1)
+    assert "out of range" in bench.session.error
 
 
 def test_refused_command_is_reported():

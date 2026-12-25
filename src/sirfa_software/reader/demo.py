@@ -15,11 +15,11 @@ from .protocol import OUTPUT_LIMITS, check_name, check_sweep, format_level
 
 POINT_TIME_S = 0.0035  # about the lock time of the synthesizer
 POWER_UP_S = 0.3
-MIN_USABLE = 0.9
 SWITCHES = ("tx_agc", "rx_agc", "language", "privacy")  # settings that are 0 or 1
 READER_ID = "0" * 24
 SLOTS = 1000  # more than anyone will register here
-OPEN_TX_DBM = 23.0  # without attenuation
+OPEN_TX_DBM = 19.5  # at 4 GHz without attenuation, from the RF budget, as OPEN_TX_SLOPE_DB
+OPEN_TX_SLOPE_DB = 1.0  # for each GHz
 PATH_DB = -45.0
 NOISE_DB = 0.6  # of one reading
 
@@ -66,7 +66,8 @@ class DemoReader:
             "register_sweeps": "3", "verify_samples": "16", "verify_sweeps": "1",
             "tx_target_dbm": "13.00", "rx_target_dbm": "-54.50", "tx_agc": "1",
             "tx_att_db": "10.0", "rx_agc": "1", "rx_att_db": "10.0", "language": "0",
-            "identify_margin": "0.02", "privacy": "0",
+            "identify_margin": "0.02", "privacy": "0", "min_usable_pct": "90",
+            "rf_idle_minutes": "5", "brightness_pct": "80",
         }
         self._task = "none"
         self._result = "none"
@@ -140,7 +141,8 @@ class DemoReader:
     def _tx_level(self, freq_ghz: float) -> float:
         if self._settings["tx_agc"] == "1":
             return float(self._settings["tx_target_dbm"])
-        return OPEN_TX_DBM - float(self._settings["tx_att_db"]) - 1.5 * (freq_ghz - 4.0)
+        return OPEN_TX_DBM - float(self._settings["tx_att_db"]) \
+            - OPEN_TX_SLOPE_DB * (freq_ghz - 4.0)
 
     def _finish(self) -> None:
         _, start, step, _ = self._plan
@@ -151,7 +153,7 @@ class DemoReader:
             self._end("done", f" slot={slot}")
         elif self._task == "verify":
             score, compared = _ncc(self._profiles[self._slot][3], average)
-            if compared < MIN_USABLE * len(self._values):
+            if compared * 100 < int(self._settings["min_usable_pct"]) * len(self._values):
                 self._end("no_data")
             else:
                 good = score >= float(self._settings["verify_threshold"])
@@ -321,6 +323,9 @@ class DemoReader:
                 or not -55 <= float(new["rx_target_dbm"]) <= -5 \
                 or not 6.5 <= float(new["tx_att_db"]) <= 31.5 \
                 or not 0 <= float(new["rx_att_db"]) <= 63 \
+                or not 50 <= int(new["min_usable_pct"]) <= 100 \
+                or not 0 <= int(new["rf_idle_minutes"]) <= 60 \
+                or not 5 <= int(new["brightness_pct"]) <= 100 \
                 or not 1 <= int(new["register_sweeps"]) <= 10 \
                 or not 1 <= int(new["verify_sweeps"]) <= 10 \
                 or not 1 <= int(new["register_samples"]) <= 1024 \

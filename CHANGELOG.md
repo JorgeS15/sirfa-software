@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.2] - 2026-12-25
+
+### Changed
+- The demo reader has all the settings and limits of the firmware, with the points needed for a result, the time to turn the RF chain off and the brightness of the display.
+- Without level control, the TX power of the demo reader follows the RF budget: 19.5 dBm at 4 GHz without attenuation, 1 dB less for each GHz.
+
 ## [0.8.1] - 2026-12-25
 
 ### Added
