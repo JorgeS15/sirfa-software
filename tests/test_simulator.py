@@ -46,6 +46,19 @@ def test_firmware_simulator():
         wait(lambda: session.done is not None and session.done.task == "sweep")
         assert len(session.trace.points) == 11 and not session.trace.has("response_db")
 
+        settings = {}
+        session.command("GET", lambda answer: settings.update(answer.fields))
+        wait(lambda: settings)
+        if "tx_agc" in settings:  # firmware 0.6
+            session.command("SET tx_agc 0 tx_att_db 20.5")
+            session.command("SET rx_agc 0 rx_att_db 5")
+            session.command("SET language 1")
+            session.measure("SWEEP TX 4000000000 8000000000 100000000 0", "Fixed")
+            wait(lambda: session.trace.name == "Fixed" and session.task == "none")
+            fixed = [point.tx_dbm for point in session.trace.points.values()]
+            assert max(fixed) - min(fixed) > 1  # the level follows the frequency
+            session.command("SET tx_agc 1 rx_agc 1")
+
         session.command("SET verify_samples 64")
         session.command("SET start_hz 5000000000 stop_hz 6000000000")
         session.measure("TONE TX 6000000000", "Tone")
