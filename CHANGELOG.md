@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.1] - 2026-12-25
+
+### Changed
+- The reader settings have clear names with units, including the sweeps averaged and the readings per point. The demo reader has these settings too.
+
 ## [0.3.0] - 2026-12-25
 
 ### Added

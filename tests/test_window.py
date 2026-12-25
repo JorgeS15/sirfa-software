@@ -95,13 +95,16 @@ def test_tone_stop_and_disconnect(window):
 
 def test_settings_and_delete(window):
     connect(window)
-    rows = {window.settings.item(row, 0).text(): row for row in range(window.settings.rowCount())}
+    rows = {window.settings.item(row, 0).toolTip(): row for row in range(window.settings.rowCount())}
     window.settings.item(rows["step_hz"], 1).setText("100000000")
+    window.settings.item(rows["register_sweeps"], 1).setText("2")
+    window.settings.item(rows["register_samples"], 1).setText("64")
     window.apply_button.click()
     window.tag_name.setText("Tag B")
     window.register_button.click()
     finish(window)
-    assert window.visible_traces()[0][0].total == 41
+    assert window.visible_traces()[0][0].total == 41 and window.session.sweeps == 2
+    assert window.session.client._transport._settings["register_samples"] == "64"
     wait(window, lambda: window.profiles.count() == 1)
     window.profiles.setCurrentRow(0)
     window.delete_button.click()

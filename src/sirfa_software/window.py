@@ -45,6 +45,20 @@ FAULTS = {
     "rail": "a supply rail did not start",
     "lock": "the synthesizer did not lock",
 }
+# A setting of a newer firmware shows with its own name.
+SETTINGS = {
+    "start_hz": "Register: start (Hz)",
+    "stop_hz": "Register: stop (Hz)",
+    "step_hz": "Register: step (Hz)",
+    "register_samples": "Register: readings per point",
+    "register_sweeps": "Register: sweeps averaged",
+    "verify_threshold": "Verify: NCC needed for PASS",
+    "verify_samples": "Verify: readings per point",
+    "tx_target_dbm": "Level at the TX antenna (dBm)",
+    "rx_target_dbm": "Level at the RX detector (dBm)",
+    "rf_idle_minutes": "RF off without use (min, 0 = never)",
+    "brightness_pct": "Display brightness (%)",
+}
 RESULT_STYLE = {
     "pass": "background: #006c10; color: white;",
     "fail": "background: #dc3c3d; color: white;",
@@ -196,7 +210,8 @@ class MainWindow(QMainWindow):
         self.settings = QTableWidget(0, 2)
         self.settings.setHorizontalHeaderLabels(["Setting", "Value"])
         self.settings.verticalHeader().hide()
-        self.settings.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.settings.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.ResizeMode.Stretch)
         self.load_button = _button("Read from reader", self.load_settings)
         self.apply_button = _button("Apply changes", self.apply_settings)
         page = QWidget()
@@ -540,7 +555,9 @@ class MainWindow(QMainWindow):
     def _fill_settings(self, fields: dict[str, str]) -> None:
         self.settings.setRowCount(len(fields))
         for row, (key, value) in enumerate(fields.items()):
-            name = QTableWidgetItem(key)
+            name = QTableWidgetItem(SETTINGS.get(key, key))
+            name.setToolTip(key)
+            name.setData(Qt.ItemDataRole.UserRole, key)
             name.setFlags(Qt.ItemFlag.ItemIsEnabled)
             cell = QTableWidgetItem(value)
             cell.setData(Qt.ItemDataRole.UserRole, value)
@@ -550,12 +567,13 @@ class MainWindow(QMainWindow):
     def apply_settings(self) -> None:
         changed = []
         for row in range(self.settings.rowCount()):
-            key, cell = self.settings.item(row, 0).text(), self.settings.item(row, 1)
+            name, cell = self.settings.item(row, 0), self.settings.item(row, 1)
+            key = name.data(Qt.ItemDataRole.UserRole)
             value = cell.text().strip()
             if value == cell.data(Qt.ItemDataRole.UserRole):
                 continue
             if not re.fullmatch(r"[!-~]+", value):
-                self.show_error(f"{value!r} is not a valid value for {key}.")
+                self.show_error(f"{value!r} is not a valid value for \"{name.text()}\".")
                 return
             changed.append((key, value))
         # The limits of the range depend on each other, so they go in one command.

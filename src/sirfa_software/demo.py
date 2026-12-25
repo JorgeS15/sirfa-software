@@ -20,6 +20,7 @@ READER_ID = "0" * 24
 SLOTS = 1000  # more than anyone will register here
 TX_DBM = 13.0
 PATH_DB = -45.0
+NOISE_DB = 0.6  # of one reading
 
 
 def _notches(seed: int) -> list[tuple[float, float, float]]:
@@ -60,7 +61,8 @@ class DemoReader:
         self._profiles: dict[int, tuple[str, int, int, list[float]]] = {}
         self._settings = {
             "start_hz": "4000000000", "stop_hz": "8000000000", "step_hz": "10000000",
-            "verify_threshold": "0.95", "register_sweeps": "3",
+            "verify_threshold": "0.95", "register_samples": "16",
+            "register_sweeps": "3", "verify_samples": "16",
         }
         self._task = "none"
         self._result = "none"
@@ -113,8 +115,10 @@ class DemoReader:
         index = len(self._values)
         freq = start + index * step
         if output == "TX":
+            key = "register_samples" if self._task == "register" else "verify_samples"
+            noise = NOISE_DB / math.sqrt(int(self._settings[key]))
             tx = TX_DBM + self._rng.gauss(0, 0.05)
-            response = _response(self.tag, freq / 1e9) + self._rng.gauss(0, 0.15)
+            response = _response(self.tag, freq / 1e9) + self._rng.gauss(0, noise)
             levels = (tx, tx - 15.0, tx + response, response)
         else:
             response = math.nan
@@ -268,7 +272,9 @@ class DemoReader:
         start, stop, step = (int(new[key]) for key in ("start_hz", "stop_hz", "step_hz"))
         if new.keys() != self._settings.keys() or check_sweep("TX", start, stop, step) \
                 or not 0 <= float(new["verify_threshold"]) <= 1 \
-                or not 1 <= int(new["register_sweeps"]) <= 10:
+                or not 1 <= int(new["register_sweeps"]) <= 10 \
+                or not 1 <= int(new["register_samples"]) <= 1024 \
+                or not 1 <= int(new["verify_samples"]) <= 1024:
             raise ValueError
         self._settings = new
         self._say("OK")
