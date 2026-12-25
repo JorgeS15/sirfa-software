@@ -98,6 +98,18 @@ def test_unplugged_reader(board):
     session.client.close(stop=True)  # does not fail
 
 
+def test_port_of_the_reader_is_recognised(monkeypatch):
+    from serial.tools import list_ports as ports
+    from serial.tools.list_ports_common import ListPortInfo
+
+    reader, other, plain = (ListPortInfo(name) for name in ("COM7", "COM3", "COM1"))
+    reader.vid, reader.pid = 0xCAFE, 0x4001
+    other.vid, other.pid = 0xCAFE, 0x4002
+    monkeypatch.setattr(ports, "comports", lambda: [reader, other, plain])
+    assert [(port.name, port.is_reader) for port in list_ports()] == [
+        ("COM1", False), ("COM3", False), ("COM7", True)]
+
+
 def test_missing_port():
     with pytest.raises(TransportError):
         SerialTransport("/dev/there-is-no-such-port")

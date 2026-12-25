@@ -47,7 +47,7 @@ A lost connection raises `TransportError`. Every use of the session goes through
 
 The program sends an empty line, which the firmware ignores, and then `HELLO`. The empty line ends one that another program may have left half written. Answers without `protocol=` are ignored until the one of `HELLO` arrives.
 
-`READER_USB_IDS` in `reader/transport.py` has the USB numbers of the reader. It is empty until the firmware defines them. With them, the program chooses the port of the reader.
+`READER_USB_IDS` in `reader/transport.py` has the USB numbers of the reader, and the program chooses the port that has them. They are the development placeholder of sirfa-firmware 0.8.0: a final product needs its own, in both repositories. The firmware sends only while DTR is on, which is while this program has the port open.
 
 ## Where to change things
 

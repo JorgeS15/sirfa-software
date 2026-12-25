@@ -2,7 +2,7 @@
 
 ## Connect
 
-1. Plug in the USB cable of the reader and choose its serial port. The list is refreshed each time it opens.
+1. Plug in the USB cable of the reader and choose its serial port. The list is refreshed each time it opens. The port of the reader says "SIRFA reader", and the program chooses it if it was plugged in before the program started or the list was opened.
 2. Press **Connect**. The bar at the top shows the state of the RF chain and the firmware version.
 3. Press **RF on** and wait for "RF ready". The measurements stay disabled until then. "RF ready" does not transmit: the reader only transmits during a measurement or a single frequency.
 

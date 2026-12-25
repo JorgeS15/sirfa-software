@@ -10,9 +10,9 @@ from dataclasses import dataclass
 from typing import Protocol
 
 
-# USB vendor and product numbers of the reader, as (vid, pid). Empty until
-# sirfa-firmware defines them: the user then chooses the port in the list.
-READER_USB_IDS: frozenset[tuple[int, int]] = frozenset()
+# USB vendor and product numbers of the reader. They are the placeholder that
+# sirfa-firmware 0.8.0 uses during development, from the TinyUSB examples.
+READER_USB_IDS = (0xCAFE, 0x4001)
 
 
 class TransportError(OSError):
@@ -108,5 +108,5 @@ def list_ports() -> list[Port]:
     """Serial ports of this computer."""
     from serial.tools import list_ports as ports
 
-    return [Port(port.device, port.description, (port.vid, port.pid) in READER_USB_IDS)
+    return [Port(port.device, port.description, (port.vid, port.pid) == READER_USB_IDS)
             for port in sorted(ports.comports())]
