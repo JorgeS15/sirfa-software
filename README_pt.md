@@ -62,7 +62,7 @@ A [descrição do código](docs/architecture.md) diz o que faz cada pasta, como 
 
 ## Estado atual
 
-O programa foi testado com o leitor de demonstração, com o leitor simulado do sirfa-firmware 0.7.1 e através de uma porta série virtual. Ainda não foi testado com uma placa real.
+O programa foi testado com o leitor de demonstração, com o leitor simulado do sirfa-firmware 0.10.2 e através de uma porta série virtual. Ainda não foi testado com uma placa real.
 
 ## Autor
 
