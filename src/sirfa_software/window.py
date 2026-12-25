@@ -56,10 +56,25 @@ SETTINGS = {
     "verify_samples": "Verify: readings per point",
     "verify_sweeps": "Verify: sweeps averaged",
     "min_usable_pct": "Points needed for a result (%)",
-    "tx_target_dbm": "Level at the TX antenna (dBm)",
+    "tx_agc": "TX level control (AGC)",
+    "tx_target_dbm": "TX power at the antenna (dBm)",
+    "tx_att_db": "TX attenuation (dB)",
+    "rx_agc": "RX level control (AGC)",
     "rx_target_dbm": "Level at the RX detector (dBm)",
+    "rx_att_db": "RX attenuation (dB)",
     "rf_idle_minutes": "RF off without use (min, 0 = never)",
     "brightness_pct": "Display brightness (%)",
+    "language": "Language of the reader display",
+}
+CHOICES = {
+    "tx_agc": ("Off", "On"),
+    "rx_agc": ("Off", "On"),
+    "language": ("English", "Portugu\u00eas"),
+}
+# AGC setting: the one in force with the AGC on, and with it off.
+AGC = {
+    "tx_agc": ("tx_target_dbm", "tx_att_db"),
+    "rx_agc": ("rx_target_dbm", "rx_att_db"),
 }
 RESULT_STYLE = {
     "pass": "background: #006c10; color: white;",
@@ -219,7 +234,7 @@ class MainWindow(QMainWindow):
         self.settings.verticalHeader().hide()
         self.settings.horizontalHeader().setSectionResizeMode(
             0, QHeaderView.ResizeMode.Stretch)
-        self.settings.itemChanged.connect(self._update_times)
+        self.settings.itemChanged.connect(self._setting_changed)
         self.settings_time = QLabel(wordWrap=True)
         self.load_button = _button("Read from reader", self.load_settings)
         self.apply_button = _button("Apply changes", self.apply_settings)
@@ -607,8 +622,13 @@ class MainWindow(QMainWindow):
         self._guard(lambda: self.session.command("GET", lambda a: self._fill_settings(a.fields)))
 
     def _fill_settings(self, fields: dict[str, str]) -> None:
-        self.settings.setRowCount(len(fields))
-        for row, (key, value) in enumerate(fields.items()):
+        # In the order of SETTINGS, so that each AGC is next to its values.
+        order = [key for key in SETTINGS if key in fields]
+        order += [key for key in fields if key not in SETTINGS]
+        self.settings.setRowCount(0)  # also removes the lists of choices
+        self.settings.setRowCount(len(order))
+        for row, key in enumerate(order):
+            value = fields[key]
             name = QTableWidgetItem(SETTINGS.get(key, key))
             name.setToolTip(key)
             name.setData(Qt.ItemDataRole.UserRole, key)
@@ -617,6 +637,29 @@ class MainWindow(QMainWindow):
             cell.setData(Qt.ItemDataRole.UserRole, value)
             self.settings.setItem(row, 0, name)
             self.settings.setItem(row, 1, cell)
+            if key in CHOICES and value in ("0", "1"):
+                box = QComboBox()
+                box.addItems(CHOICES[key])
+                box.setCurrentIndex(int(value))
+                box.currentIndexChanged.connect(
+                    lambda index, cell=cell: cell.setText(str(index)))
+                self.settings.setCellWidget(row, 1, box)
+        self._setting_changed()
+
+    def _setting_changed(self) -> None:
+        """Shows only the levels in force, and the times of the new values."""
+        rows = {}
+        for row in range(self.settings.rowCount()):
+            name, cell = self.settings.item(row, 0), self.settings.item(row, 1)
+            if name is None or cell is None:
+                return  # the table is being filled
+            rows[name.data(Qt.ItemDataRole.UserRole)] = row
+        for agc, (with_agc, without) in AGC.items():
+            if agc in rows:
+                on = self.settings.item(rows[agc], 1).text() != "0"
+                for key, shown in ((with_agc, on), (without, not on)):
+                    if key in rows:
+                        self.settings.setRowHidden(rows[key], not shown)
         self._update_times()
 
     def apply_settings(self) -> None:

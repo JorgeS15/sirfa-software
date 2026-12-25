@@ -18,7 +18,7 @@ POWER_UP_S = 0.3
 MIN_USABLE = 0.9
 READER_ID = "0" * 24
 SLOTS = 1000  # more than anyone will register here
-TX_DBM = 13.0
+OPEN_TX_DBM = 23.0  # without attenuation
 PATH_DB = -45.0
 NOISE_DB = 0.6  # of one reading
 
@@ -63,6 +63,8 @@ class DemoReader:
             "start_hz": "4000000000", "stop_hz": "8000000000", "step_hz": "10000000",
             "verify_threshold": "0.95", "register_samples": "16",
             "register_sweeps": "3", "verify_samples": "16", "verify_sweeps": "1",
+            "tx_target_dbm": "13.00", "rx_target_dbm": "-50.00", "tx_agc": "1",
+            "tx_att_db": "10.0", "rx_agc": "1", "rx_att_db": "10.0", "language": "0",
         }
         self._task = "none"
         self._result = "none"
@@ -117,7 +119,7 @@ class DemoReader:
         if output == "TX":
             key = "register_samples" if self._task == "register" else "verify_samples"
             noise = NOISE_DB / math.sqrt(int(self._settings[key]))
-            tx = TX_DBM + self._rng.gauss(0, 0.05)
+            tx = self._tx_level(freq / 1e9) + self._rng.gauss(0, 0.05)
             response = _response(self.tag, freq / 1e9) + self._rng.gauss(0, noise)
             levels = (tx, tx - 15.0, tx + response, response)
         else:
@@ -132,6 +134,11 @@ class DemoReader:
                 self._values = []
             else:
                 self._finish()
+
+    def _tx_level(self, freq_ghz: float) -> float:
+        if self._settings["tx_agc"] == "1":
+            return float(self._settings["tx_target_dbm"])
+        return OPEN_TX_DBM - float(self._settings["tx_att_db"]) - 1.5 * (freq_ghz - 4.0)
 
     def _finish(self) -> None:
         _, start, step, _ = self._plan
@@ -273,6 +280,11 @@ class DemoReader:
         start, stop, step = (int(new[key]) for key in ("start_hz", "stop_hz", "step_hz"))
         if new.keys() != self._settings.keys() or check_sweep("TX", start, stop, step) \
                 or not 0 <= float(new["verify_threshold"]) <= 1 \
+                or any(new[key] not in ("0", "1") for key in ("tx_agc", "rx_agc", "language")) \
+                or not -20 <= float(new["tx_target_dbm"]) <= 13 \
+                or not -55 <= float(new["rx_target_dbm"]) <= -5 \
+                or not 0 <= float(new["tx_att_db"]) <= 31.5 \
+                or not 0 <= float(new["rx_att_db"]) <= 63 \
                 or not 1 <= int(new["register_sweeps"]) <= 10 \
                 or not 1 <= int(new["verify_sweeps"]) <= 10 \
                 or not 1 <= int(new["register_samples"]) <= 1024 \

@@ -219,6 +219,16 @@ def test_stop_keeps_the_points_measured():
     assert trace.result == "stopped" and 0 < len(trace.points) < trace.total == 2001
 
 
+def test_demo_without_level_control():
+    bench = Bench()
+    bench.rf_on()
+    bench.session.command("SET tx_agc 0 tx_att_db 20")
+    bench.session.measure("SWEEP TX 4000000000 8000000000 100000000 0", "S")
+    bench.run(1)
+    levels = bench.session.trace.series("tx_dbm")[1]
+    assert levels[0] == pytest.approx(3, abs=0.5) and levels[-1] == pytest.approx(-3, abs=0.5)
+
+
 def test_refused_command_is_reported():
     bench = Bench()
     bench.session.measure("VERIFY 5", "Verify")

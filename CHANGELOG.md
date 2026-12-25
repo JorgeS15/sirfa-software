@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.6.0] - 2026-12-25
+
+### Added
+- Settings of firmware 0.6: TX and RX level control on or off, with the level or the attenuation in force, and the language of the reader display.
+
 ## [0.5.0] - 2026-12-25
 
 ### Added

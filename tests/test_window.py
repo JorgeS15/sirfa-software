@@ -156,6 +156,33 @@ def test_stop_ends_the_export(window, monkeypatch, tmp_path):
     assert window.register_button.isEnabled() and window.errors == []
 
 
+def test_level_control_and_language(window):
+    connect(window)
+    table = window.settings
+
+    def rows():
+        return {table.item(row, 0).toolTip(): row for row in range(table.rowCount())}
+
+    def shown(key):
+        return not table.isRowHidden(rows()[key])
+
+    assert shown("tx_target_dbm") and not shown("tx_att_db")
+    table.cellWidget(rows()["tx_agc"], 1).setCurrentText("Off")
+    assert shown("tx_att_db") and not shown("tx_target_dbm") and shown("rx_target_dbm")
+    table.item(rows()["tx_att_db"], 1).setText("20.5")
+    table.cellWidget(rows()["language"], 1).setCurrentIndex(1)
+    window.apply_button.click()
+    wait(window, lambda: table.item(rows()["tx_agc"], 1).data(Qt.ItemDataRole.UserRole) == "0")
+    reader = window.session.client._transport
+    assert (reader._settings["tx_att_db"], reader._settings["language"]) == ("20.5", "1")
+    assert shown("tx_att_db") and not shown("tx_target_dbm")
+    window.sweep_button.click()
+    finish(window)
+    window.quantity.setCurrentIndex(window.quantity.findData("tx_dbm"))
+    levels = window.visible_traces()[0][0].series("tx_dbm")[1]
+    assert levels[0] - levels[-1] > 5 and window.errors == []
+
+
 def test_wrong_values_are_refused_before_the_reader(window):
     connect(window)
     window.register_button.click()  # no name
