@@ -95,7 +95,8 @@ def test_tone_stop_and_disconnect(window):
 
 def test_settings_and_delete(window):
     connect(window)
-    rows = {window.settings.item(row, 0).toolTip(): row for row in range(window.settings.rowCount())}
+    rows = {window.settings.item(row, 0).toolTip(): row
+            for row in range(window.settings.rowCount())}
     window.settings.item(rows["step_hz"], 1).setText("100000000")
     window.settings.item(rows["register_sweeps"], 1).setText("2")
     window.settings.item(rows["register_samples"], 1).setText("64")

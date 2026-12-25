@@ -46,6 +46,7 @@ def test_firmware_simulator():
         wait(lambda: session.done is not None and session.done.task == "sweep")
         assert len(session.trace.points) == 11 and not session.trace.has("response_db")
 
+        session.command("SET verify_samples 64")
         session.command("SET start_hz 5000000000 stop_hz 6000000000")
         session.measure("TONE TX 6000000000", "Tone")
         wait(lambda: session.task == "tone" and session.trace.points)

@@ -40,6 +40,7 @@ class Session:
         self.done: DoneEvent | None = None
         self.sweep = 1  # running sweep, of `sweeps`
         self.sweeps = 1
+        self._finished: list[dict[int, PointEvent]] = []  # sweeps before this one
         self.profiles: list[ProfileInfo] = []
         self.damaged: list[DamagedProfile] = []
         self._listed = False
@@ -142,6 +143,7 @@ class Session:
             self.task = event.task
             self.done = None
             self.sweep, self.sweeps = 1, event.sweeps
+            self._finished = []
             self.trace = Trace.from_start(
                 event, name, reader=self.reader, firmware=self.firmware,
                 taken_at=now.isoformat(timespec="seconds"), simulated=self.simulated)
@@ -150,7 +152,8 @@ class Session:
             if self.trace is not None and self.task != "none":
                 if event.sweep != self.sweep:
                     self.sweep = event.sweep
-                    self.trace.points.clear()  # never a mixture of two sweeps
+                    self._finished.append(self.trace.points)
+                    self.trace.points = {}  # never a mixture of two sweeps
                     self.changed("sweep")
                 self.trace.add(event)
                 self.changed("point")
@@ -159,6 +162,8 @@ class Session:
             self.done = event
             if self.trace is not None:
                 self.trace.result = event.result
+                if self._finished and event.result in ("done", "pass", "fail", "no_data"):
+                    self.trace.average([*self._finished, self.trace.points], self.sweeps)
             self.changed("done")
             if event.task == "register" and "slot" in event.fields:
                 self._read_stored(int(event.fields["slot"]))
@@ -167,8 +172,8 @@ class Session:
                 self.refresh_profiles()
 
     def _read_stored(self, slot: int) -> None:
-        """The profile is the average of the sweeps, so it takes the place of the
-        points of the last one."""
+        """What the reader stored takes the place of the average made here, which
+        lacks the points that did not reach the PC."""
         trace = self.trace
         if trace is None:
             return

@@ -1,6 +1,9 @@
 # Changelog
 
-## [0.3.1] - 2026-12-25
+## [0.4.0] - 2026-12-25
+
+### Added
+- Verify with several sweeps, of firmware 0.4: the trace is their average, made with the rule of the firmware.
 
 ### Changed
 - The reader settings have clear names with units, including the sweeps averaged and the readings per point. The demo reader has these settings too.

@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .protocol import DataEvent, PointEvent, ProfileInfo, StartEvent, point_usable
+from .protocol import FLAG_VALID, DataEvent, PointEvent, ProfileInfo, StartEvent, point_usable
 
 NAN = math.nan
 
@@ -67,6 +67,20 @@ class Trace:
     def add(self, point: PointEvent) -> None:
         if 0 <= point.index < self.total:
             self.points[point.index] = point
+
+    def average(self, sweeps: list[dict[int, PointEvent]], count: int) -> None:
+        """Takes the mean in dB of several sweeps. As in the firmware, a point needs
+        a usable reading in more than half of the `count` sweeps."""
+        self.points = {}
+        for index in sorted(set().union(*sweeps)):
+            found = [sweep[index] for sweep in sweeps if index in sweep]
+            good = [point for point in found if point_usable(point.flags)]
+            if 2 * len(good) > count:
+                means = {key: round(sum(getattr(point, key) for point in good) / len(good), 2)
+                         for key in QUANTITIES}
+                self.add(PointEvent(index, good[0].freq_hz, flags=FLAG_VALID, **means))
+            else:
+                self.add(PointEvent(index, found[0].freq_hz, NAN, NAN, NAN, NAN, 0))
 
     @property
     def missing(self) -> int:

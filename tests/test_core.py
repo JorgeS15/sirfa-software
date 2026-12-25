@@ -243,6 +243,33 @@ def test_lost_and_out_of_range_points_are_gaps():
     assert (trace.missing, trace.usable) == (1, 2)
 
 
+def test_average_follows_the_firmware():
+    def point(index, response, flags=1):
+        return protocol.PointEvent(index, 4 * 10**9 + index * 10**7, 13.0, 0.0, -30.0,
+                                   response, flags)
+
+    trace = Trace("T", total=3, start_hz=4 * 10**9, step_hz=10**7)
+    trace.average([{0: point(0, -40.0), 1: point(1, -40.0)},
+                   {0: point(0, -41.0), 1: point(1, -90.0, 0x11)}], 2)
+    values = trace.series("response_db")[1]
+    assert values[0] == -40.5
+    assert math.isnan(values[1])  # usable in only half of the sweeps
+    assert trace.missing == 1
+
+
+def test_verify_with_several_sweeps_shows_the_average():
+    bench = Bench()
+    bench.rf_on()
+    bench.session.command("SET verify_sweeps 4 register_sweeps 1")
+    bench.session.measure("REGISTER A", "A")
+    bench.run(3)
+    bench.session.measure("VERIFY 0", "V")
+    bench.run(7)
+    session = bench.session
+    assert (session.sweep, session.done.result, session.trace.usable) == (4, "pass", 401)
+    assert len(session._finished) == 3
+
+
 def test_csv_round_trip(tmp_path):
     trace = make_trace()
     trace.save_csv(tmp_path / "a.csv")

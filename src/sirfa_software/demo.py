@@ -62,7 +62,7 @@ class DemoReader:
         self._settings = {
             "start_hz": "4000000000", "stop_hz": "8000000000", "step_hz": "10000000",
             "verify_threshold": "0.95", "register_samples": "16",
-            "register_sweeps": "3", "verify_samples": "16",
+            "register_sweeps": "3", "verify_samples": "16", "verify_sweeps": "1",
         }
         self._task = "none"
         self._result = "none"
@@ -70,7 +70,7 @@ class DemoReader:
         self._label = ""
         self._slot = 0
         self._values: list[float] = []
-        self._sweeps: list[list[float]] = []  # finished sweeps of Register
+        self._sweeps: list[list[float]] = []  # finished sweeps of this task
         self._sweep_count = 1
         self._next_point = 0.0
         self._point_time = POINT_TIME_S
@@ -135,13 +135,13 @@ class DemoReader:
 
     def _finish(self) -> None:
         _, start, step, _ = self._plan
+        average = [round(sum(values) / len(values), 2) for values in zip(*self._sweeps)]
         if self._task == "register":
-            average = [round(sum(values) / len(values), 2) for values in zip(*self._sweeps)]
             slot = next(i for i in range(SLOTS) if i not in self._profiles)
             self._profiles[slot] = (self._label, start, step, average)
             self._end("done", f" slot={slot}")
         elif self._task == "verify":
-            score, compared = _ncc(self._profiles[self._slot][3], self._values)
+            score, compared = _ncc(self._profiles[self._slot][3], average)
             if compared < MIN_USABLE * len(self._values):
                 self._end("no_data")
             else:
@@ -163,7 +163,7 @@ class DemoReader:
         self._task, self._result = task, "none"
         self._plan, self._values = (output, start, step, total), []
         self._sweeps = []
-        self._sweep_count = int(self._settings["register_sweeps"]) if task == "register" else 1
+        self._sweep_count = int(self._settings.get(f"{task}_sweeps", 1))
         self._next_point = self._clock()
         self._point_time = POINT_TIME_S + (dwell_us / 1e6 if output != "TX" else 0.0)
         self._say("OK")
@@ -273,6 +273,7 @@ class DemoReader:
         if new.keys() != self._settings.keys() or check_sweep("TX", start, stop, step) \
                 or not 0 <= float(new["verify_threshold"]) <= 1 \
                 or not 1 <= int(new["register_sweeps"]) <= 10 \
+                or not 1 <= int(new["verify_sweeps"]) <= 10 \
                 or not 1 <= int(new["register_samples"]) <= 1024 \
                 or not 1 <= int(new["verify_samples"]) <= 1024:
             raise ValueError

@@ -54,6 +54,8 @@ SETTINGS = {
     "register_sweeps": "Register: sweeps averaged",
     "verify_threshold": "Verify: NCC needed for PASS",
     "verify_samples": "Verify: readings per point",
+    "verify_sweeps": "Verify: sweeps averaged",
+    "min_usable_pct": "Points needed for a result (%)",
     "tx_target_dbm": "Level at the TX antenna (dBm)",
     "rx_target_dbm": "Level at the RX detector (dBm)",
     "rf_idle_minutes": "RF off without use (min, 0 = never)",
