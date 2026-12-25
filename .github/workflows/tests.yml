@@ -1,0 +1,54 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  # Windows has no virtual serial port, so the port is tested here.
+  serial:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install pytest pyserial
+      - run: python -m pytest -rs tests/test_serial.py tests/test_core.py
+        env:
+          PYTHONPATH: src
+
+  windows:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+      QT_QPA_FONTDIR: C:\Windows\Fonts
+      SIRFA_SCREENSHOTS: screenshots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e .[dev,build]
+      - run: python -m pytest
+      - run: pyinstaller --noconfirm --onefile --windowed --name SIRFA --paths src src/sirfa_software/__main__.py
+      - name: Check that the program starts
+        shell: pwsh
+        run: |
+          $app = Start-Process dist/SIRFA.exe -PassThru
+          Start-Sleep 20
+          if ($app.HasExited) { throw "SIRFA.exe ended with code $($app.ExitCode)" }
+          Stop-Process -Id $app.Id
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SIRFA-windows
+          path: dist/SIRFA.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
