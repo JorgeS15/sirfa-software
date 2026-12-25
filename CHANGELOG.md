@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0] - 2026-12-25
+
+### Added
+- Register with several sweeps, of firmware 0.3: the window shows the running sweep, and the final trace is the average stored in the reader.
+- Damaged profiles appear in the list and can be deleted.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

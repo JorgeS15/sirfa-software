@@ -124,8 +124,8 @@ def test_export_all(window, monkeypatch, tmp_path):
 
     folder = next(tmp_path.iterdir())
     assert sorted(path.name for path in folder.iterdir()) == [
-        "000 Same name.csv", "000 Same name.png", "002 a_b.csv", "002 a_b.png"]
-    trace = Trace.load_csv(folder / "002 a_b.csv")
+        "00000 Same name.csv", "00000 Same name.png", "00002 a_b.csv", "00002 a_b.png"]
+    trace = Trace.load_csv(folder / "00002 a_b.csv")
     assert (trace.name, trace.usable, trace.simulated) == ("a/b", 401, True)
     assert "1: Same name" in window.errors[0] and window.traces.count() == shown
     assert window.result.text().startswith("2 of 3 tags")

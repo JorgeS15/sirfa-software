@@ -6,8 +6,8 @@ from collections.abc import Callable
 from datetime import datetime
 
 from .client import Client
-from .protocol import (PROTOCOL_VERSION, DataEvent, DoneEvent, Event, PointEvent, ProfileInfo,
-                       Response, RfEvent, StartEvent)
+from .protocol import (PROTOCOL_VERSION, DamagedProfile, DataEvent, DoneEvent, Event, PointEvent,
+                       ProfileInfo, Response, RfEvent, StartEvent)
 from .trace import Trace
 from .transport import Transport
 
@@ -21,8 +21,8 @@ ERRORS = {
 
 
 class Session:
-    """`changed(what)` is called with "hello", "rf", "profiles", "start", "point",
-    "done" or "error"."""
+    """`changed(what)` is called with "hello", "rf", "profiles", "start", "sweep",
+    "point", "done", "stored" or "error"."""
 
     def __init__(self, transport: Transport, changed: Callable[[str], None],
                  on_line: Callable[[str, str], None] | None = None) -> None:
@@ -38,7 +38,11 @@ class Session:
         self.task = "none"
         self.trace: Trace | None = None  # running or last measurement
         self.done: DoneEvent | None = None
+        self.sweep = 1  # running sweep, of `sweeps`
+        self.sweeps = 1
         self.profiles: list[ProfileInfo] = []
+        self.damaged: list[DamagedProfile] = []
+        self._listed = False
         self.error = ""
         self._next_name = ""
         self.client.send("HELLO", self._hello)
@@ -99,9 +103,12 @@ class Session:
 
     def refresh_profiles(self) -> None:
         def listed(rows: list) -> None:
+            self._listed = True
             self.profiles = [row for row in rows if isinstance(row, ProfileInfo)]
+            self.damaged = [row for row in rows if isinstance(row, DamagedProfile)]
             self.changed("profiles")
 
+        self._listed = False
         self.client.send("PROFILES", on_list=listed)
 
     def fetch_profile(self, info: ProfileInfo, use: Callable[[Trace], None],
@@ -134,12 +141,17 @@ class Session:
             self._next_name = ""
             self.task = event.task
             self.done = None
+            self.sweep, self.sweeps = 1, event.sweeps
             self.trace = Trace.from_start(
                 event, name, reader=self.reader, firmware=self.firmware,
                 taken_at=now.isoformat(timespec="seconds"), simulated=self.simulated)
             self.changed("start")
         elif isinstance(event, PointEvent):
             if self.trace is not None and self.task != "none":
+                if event.sweep != self.sweep:
+                    self.sweep = event.sweep
+                    self.trace.points.clear()  # never a mixture of two sweeps
+                    self.changed("sweep")
                 self.trace.add(event)
                 self.changed("point")
         elif isinstance(event, DoneEvent):
@@ -148,5 +160,22 @@ class Session:
             if self.trace is not None:
                 self.trace.result = event.result
             self.changed("done")
-            # The list may have changed, or been refused during the measurement.
-            self.refresh_profiles()
+            if event.task == "register" and "slot" in event.fields:
+                self._read_stored(int(event.fields["slot"]))
+            # The list may also have been refused during the measurement.
+            if event.task == "register" or not self._listed:
+                self.refresh_profiles()
+
+    def _read_stored(self, slot: int) -> None:
+        """The profile is the average of the sweeps, so it takes the place of the
+        points of the last one."""
+        trace = self.trace
+        if trace is None:
+            return
+
+        def received(stored: Trace) -> None:
+            trace.points = stored.points
+            self.changed("stored")
+
+        self.fetch_profile(ProfileInfo(slot, trace.total, trace.start_hz, trace.step_hz, "this",
+                                       trace.name), received)

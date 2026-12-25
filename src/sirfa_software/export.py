@@ -49,7 +49,7 @@ class TagExport:
             self._ended(info, f"{trace.missing} points did not arrive")
             return
         # The slot keeps apart two tags with the same name.
-        path = self.folder / safe_name(f"{info.slot:03d} {info.name}")
+        path = self.folder / safe_name(f"{info.slot:05d} {info.name}")
         try:
             trace.save_csv(f"{path}.csv")
             save_image(f"{path}.png", [(trace, COLORS[0])], "response_db")

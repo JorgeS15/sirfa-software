@@ -69,6 +69,38 @@ def test_lines():
         protocol.parse_line("*POINT 3 40300")
 
 
+def test_fields_of_firmware_0_3():
+    assert protocol.parse_line("*START register 401 4000000000 10000000 TX 3").sweeps == 3
+    assert protocol.parse_line("*START register 401 4000000000 10000000 TX").sweeps == 1
+    assert protocol.parse_line("*POINT 0 4000000000 nan nan nan nan 2 3").sweep == 3
+    assert protocol.parse_line("*DAMAGED 12") == protocol.DamagedProfile(12)
+
+
+def test_register_shows_the_stored_average():
+    wire, changes = Wire(), []
+    session = Session(wire, changes.append)
+    wire.incoming = b"OK protocol=1\n"
+    session.client.poll()
+    wire.incoming = b"OK rf=ready\n"
+    session.client.poll()
+    wire.incoming = b"OK slots=16000\n*DAMAGED 4\n*END\n"
+    session.client.poll()
+    assert [profile.slot for profile in session.damaged] == [4]
+    wire.incoming = (b"*START register 2 4000000000 10000000 TX 2\n"
+                     b"*POINT 0 4000000000 13 0 -30 -43.00 1 1\n"
+                     b"*POINT 1 4010000000 13 0 -30 -43.00 1 1\n"
+                     b"*POINT 0 4000000000 13 0 -32 -45.00 1 2\n")
+    session.client.poll()
+    assert len(session.trace.points) == 1 and "sweep" in changes
+    wire.incoming = b"*DONE register done slot=9\n"
+    session.client.poll()
+    assert wire.sent.endswith(b"PROFILE 9\n")
+    wire.incoming = b"OK slot=9\n*DATA 0 4000000000 -44.00\n*DATA 1 4010000000 -43.50\n*END\n"
+    session.client.poll()
+    assert session.trace.series("response_db")[1] == [-44.0, -43.5]
+    assert changes[-1] == "stored"
+
+
 def test_sweep_limits():
     assert protocol.check_sweep("TX", 4 * 10**9, 8 * 10**9, 2 * 10**6) == ""
     assert "4001 points" in protocol.check_sweep("TX", 4 * 10**9, 8 * 10**9, 10**6)
@@ -138,7 +170,8 @@ def test_register_verify_and_read_back():
     assert session.simulated
     bench.rf_on()
     session.measure("REGISTER Tag A", "Tag A")
-    bench.run(3)
+    bench.run(5)
+    assert session.sweeps == session.sweep == 3
     assert session.done.result == "done" and session.trace.usable == 401
     assert [info.name for info in session.profiles] == ["Tag A"]
 

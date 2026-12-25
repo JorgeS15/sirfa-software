@@ -18,9 +18,10 @@ from PySide6.QtWidgets import (QComboBox, QDoubleSpinBox, QFileDialog, QFormLayo
 
 from . import __version__
 from .demo import DemoReader
-from .plot import COLORS, IMAGE_FORMATS, draw, save_image
-from .protocol import MAX_COMMAND, OUTPUT_LIMITS, OUTPUTS, ProfileInfo, check_name, check_sweep
 from .export import TagExport
+from .plot import COLORS, IMAGE_FORMATS, draw, save_image
+from .protocol import (MAX_COMMAND, OUTPUT_LIMITS, OUTPUTS, DamagedProfile, ProfileInfo,
+                       check_name, check_sweep)
 from .session import Session
 from .trace import QUANTITIES, Trace, TraceFileError, safe_name
 from .transport import (ProcessTransport, SerialTransport, Transport, TransportError, list_ports)
@@ -257,10 +258,11 @@ class MainWindow(QMainWindow):
                        self.tone_button):
             button.setEnabled(measure)
         chosen = bool(self.profiles.selectedItems())
-        self.verify_button.setEnabled(measure and chosen)
-        self.show_button.setEnabled(idle and chosen)
+        readable = chosen and isinstance(self._chosen_profile(), ProfileInfo)
+        self.verify_button.setEnabled(measure and readable)
+        self.show_button.setEnabled(idle and readable)
         self.delete_button.setEnabled(idle and chosen)
-        self.export_all_button.setEnabled(idle and self.profiles.count() > 0)
+        self.export_all_button.setEnabled(idle and bool(session.profiles))
         self.load_button.setEnabled(idle)
         self.apply_button.setEnabled(idle and self.settings.rowCount() > 0)
         self.image_button.setEnabled(bool(self.visible_traces()))
@@ -372,20 +374,29 @@ class MainWindow(QMainWindow):
         elif what == "profiles":
             self._fill_profiles()
         elif what == "start":
-            self._show_result("Measuring...")
+            self._show_measuring()
             self._live = self.add_trace(session.trace)
-        elif what == "point":
+        elif what == "sweep":
+            self._show_measuring()
+        elif what in ("point", "stored"):
             self._mark_dirty()
         elif what == "done":
             self._measurement_done()
         self._update_controls()
+
+    def _show_measuring(self) -> None:
+        session = self.session
+        count = f" sweep {session.sweep} of {session.sweeps}" if session.sweeps > 1 else ""
+        self._show_result(f"Measuring{count}...")
 
     def _measurement_done(self) -> None:
         done, trace = self.session.done, self.session.trace
         text = RESULTS.get(done.result, done.result)
         if "ncc" in done.fields:
             text += f"  (NCC {done.fields['ncc']}, {done.fields.get('compared', '?')} points)"
-        if trace is not None and trace.missing and done.result != "stopped":
+        # After Register the points come from the memory of the reader.
+        if trace is not None and trace.missing and done.result != "stopped" \
+                and "slot" not in done.fields:
             text += f"  |  {trace.missing} points did not reach the PC"
         self._show_result(text, RESULT_STYLE.get(done.result, ""))
         self._live = None
@@ -452,8 +463,12 @@ class MainWindow(QMainWindow):
             item = QListWidgetItem(f"{info.slot}: {info.name}{other}")
             item.setData(Qt.ItemDataRole.UserRole, info)
             self.profiles.addItem(item)
+        for damaged in self.session.damaged:
+            item = QListWidgetItem(f"{damaged.slot}: damaged, can only be deleted")
+            item.setData(Qt.ItemDataRole.UserRole, damaged)
+            self.profiles.addItem(item)
 
-    def _chosen_profile(self) -> ProfileInfo:
+    def _chosen_profile(self) -> ProfileInfo | DamagedProfile:
         return self.profiles.selectedItems()[0].data(Qt.ItemDataRole.UserRole)
 
     def show_profile(self) -> None:
@@ -478,8 +493,9 @@ class MainWindow(QMainWindow):
 
     def delete_profile(self) -> None:
         info = self._chosen_profile()
+        name = f"\"{info.name}\"" if isinstance(info, ProfileInfo) else f"in slot {info.slot}"
         answer = QMessageBox.question(
-            self, "Delete profile", f"Delete the profile \"{info.name}\" from the reader?")
+            self, "Delete profile", f"Delete the profile {name} from the reader?")
         if answer == QMessageBox.StandardButton.Yes and self.session is not None:
             self._guard(lambda: self.session.command(
                 f"DELETE {info.slot}", lambda _: self.session.refresh_profiles()))

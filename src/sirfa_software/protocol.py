@@ -54,6 +54,7 @@ class StartEvent:
     start_hz: int
     step_hz: int
     output: str
+    sweeps: int = 1  # Register measures the tag this number of times
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,7 @@ class PointEvent:
     rx_dbm: float
     response_db: float
     flags: int
+    sweep: int = 1  # from 1; the index starts again in each one
 
 
 @dataclass(frozen=True)
@@ -85,6 +87,13 @@ class ProfileInfo:
 
 
 @dataclass(frozen=True)
+class DamagedProfile:
+    """A profile that the reader can only delete."""
+
+    slot: int
+
+
+@dataclass(frozen=True)
 class DataEvent:
     index: int
     freq_hz: int
@@ -96,7 +105,8 @@ class EndEvent:
     pass
 
 
-Event = RfEvent | StartEvent | PointEvent | DoneEvent | ProfileInfo | DataEvent | EndEvent
+Event = (RfEvent | StartEvent | PointEvent | DoneEvent | ProfileInfo | DamagedProfile | DataEvent
+         | EndEvent)
 
 
 def _fields(words: list[str]) -> dict[str, str]:
@@ -110,16 +120,21 @@ def _event(line: str) -> Event | None:
         return RfEvent(words[1].lower(), words[2].lower(), words[3])
     if kind == "START":
         output = words[5].upper() if len(words) > 5 else "TX"
-        return StartEvent(words[1].lower(), int(words[2]), int(words[3]), int(words[4]), output)
+        sweeps = int(words[6]) if len(words) > 6 else 1
+        return StartEvent(words[1].lower(), int(words[2]), int(words[3]), int(words[4]), output,
+                          sweeps)
     if kind == "POINT":
         levels = [float(word) for word in words[3:7]]
-        return PointEvent(int(words[1]), int(words[2]), *levels, flags=int(words[7]))
+        return PointEvent(int(words[1]), int(words[2]), *levels, flags=int(words[7]),
+                          sweep=int(words[8]) if len(words) > 8 else 1)
     if kind == "DONE":
         return DoneEvent(words[1].lower(), words[2].lower(), _fields(words[3:]))
     if kind == "PROFILE":
         # The name comes last and may have spaces.
         _, slot, points, start, step, origin, name = line[1:].split(" ", 6)
         return ProfileInfo(int(slot), int(points), int(start), int(step), origin.lower(), name)
+    if kind == "DAMAGED":
+        return DamagedProfile(int(words[1]))
     if kind == "DATA":
         return DataEvent(int(words[1]), int(words[2]), float(words[3]))
     if kind == "END":

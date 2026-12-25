@@ -8,11 +8,12 @@ from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .protocol import (DataEvent, EndEvent, Event, ProfileInfo, ProtocolError, Response,
-                       parse_line)
+from .protocol import (DamagedProfile, DataEvent, EndEvent, Event, ProfileInfo, ProtocolError,
+                       Response, parse_line)
 from .transport import Transport, TransportError
 
 ANSWER_TIMEOUT_S = 3.0
+LIST_TIMEOUT_S = 15.0  # between rows: the reader may go through many empty slots
 MAX_LINE = 4096
 URGENT = ("STOP", "RF OFF")
 
@@ -106,10 +107,10 @@ class Client:
             return
         if isinstance(message, Response):
             self._answer(message)
-        elif isinstance(message, (ProfileInfo, DataEvent)):
+        elif isinstance(message, (ProfileInfo, DamagedProfile, DataEvent)):
             if self._list is not None:
                 self._list.rows.append(message)
-                self._list.deadline = self._clock() + ANSWER_TIMEOUT_S
+                self._list.deadline = self._clock() + LIST_TIMEOUT_S
         elif isinstance(message, EndEvent):
             if self._list is not None:
                 done, self._list = self._list, None
@@ -124,7 +125,7 @@ class Client:
             return  # answer to a command sent before this connection
         pending, self._waiting = self._waiting, None
         if response.ok and pending.on_list is not None:
-            pending.deadline = self._clock() + ANSWER_TIMEOUT_S
+            pending.deadline = self._clock() + LIST_TIMEOUT_S
             self._list = pending
         elif response.ok and pending.command == "STOP" and self._list is not None:
             self._list.on_list = None  # STOP cuts the list, which is not complete

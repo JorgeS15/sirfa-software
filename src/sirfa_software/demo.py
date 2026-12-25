@@ -60,7 +60,7 @@ class DemoReader:
         self._profiles: dict[int, tuple[str, int, int, list[float]]] = {}
         self._settings = {
             "start_hz": "4000000000", "stop_hz": "8000000000", "step_hz": "10000000",
-            "verify_threshold": "0.95",
+            "verify_threshold": "0.95", "register_sweeps": "3",
         }
         self._task = "none"
         self._result = "none"
@@ -68,6 +68,8 @@ class DemoReader:
         self._label = ""
         self._slot = 0
         self._values: list[float] = []
+        self._sweeps: list[list[float]] = []  # finished sweeps of Register
+        self._sweep_count = 1
         self._next_point = 0.0
         self._point_time = POINT_TIME_S
 
@@ -118,15 +120,21 @@ class DemoReader:
             response = math.nan
             levels = (math.nan,) * 4
         self._values.append(response)
-        self._say(f"*POINT {index} {freq} {' '.join(map(format_level, levels))} 1")
+        self._say(f"*POINT {index} {freq} {' '.join(map(format_level, levels))} 1 "
+                  f"{len(self._sweeps) + 1}")
         if len(self._values) == total and self._task != "tone":
-            self._finish()
+            self._sweeps.append(self._values)
+            if len(self._sweeps) < self._sweep_count:
+                self._values = []
+            else:
+                self._finish()
 
     def _finish(self) -> None:
         _, start, step, _ = self._plan
         if self._task == "register":
+            average = [round(sum(values) / len(values), 2) for values in zip(*self._sweeps)]
             slot = next(i for i in range(SLOTS) if i not in self._profiles)
-            self._profiles[slot] = (self._label, start, step, self._values)
+            self._profiles[slot] = (self._label, start, step, average)
             self._end("done", f" slot={slot}")
         elif self._task == "verify":
             score, compared = _ncc(self._profiles[self._slot][3], self._values)
@@ -150,11 +158,13 @@ class DemoReader:
             return
         self._task, self._result = task, "none"
         self._plan, self._values = (output, start, step, total), []
+        self._sweeps = []
+        self._sweep_count = int(self._settings["register_sweeps"]) if task == "register" else 1
         self._next_point = self._clock()
         self._point_time = POINT_TIME_S + (dwell_us / 1e6 if output != "TX" else 0.0)
         self._say("OK")
         self._set_rf("emitting")
-        self._say(f"*START {task} {total} {start} {step} {output}")
+        self._say(f"*START {task} {total} {start} {step} {output} {self._sweep_count}")
 
     def _command(self, line: str) -> None:
         self._advance()
@@ -257,7 +267,8 @@ class DemoReader:
         new = {**self._settings, **dict(zip(words[::2], words[1::2], strict=True))}
         start, stop, step = (int(new[key]) for key in ("start_hz", "stop_hz", "step_hz"))
         if new.keys() != self._settings.keys() or check_sweep("TX", start, stop, step) \
-                or not 0 <= float(new["verify_threshold"]) <= 1:
+                or not 0 <= float(new["verify_threshold"]) <= 1 \
+                or not 1 <= int(new["register_sweeps"]) <= 10:
             raise ValueError
         self._settings = new
         self._say("OK")
