@@ -8,7 +8,7 @@ Este repositório contém o programa para Windows do leitor. Liga-se por porta s
 
 ## Sobre o projeto
 
-O SIRFA é um projeto académico, desenvolvido na unidade curricular de Projeto da Licenciatura em Engenharia Eletrotécnica e de Computadores da Escola Superior de Tecnologia e Gestão (ESTG) da Universidade de Leiria e Oeste (ULO), no ano letivo de 2026/2027.
+O SIRFA é um projeto académico, desenvolvido na unidade curricular de Projeto da Licenciatura em Engenharia Eletrotécnica e de Computadores da Escola de Tecnologia e Gestão (ESTG) da Universidade de Leiria e Oeste (ULO), no ano letivo de 2026/2027.
 
 Está dividido em quatro repositórios:
 
